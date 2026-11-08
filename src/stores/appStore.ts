@@ -59,6 +59,7 @@ interface AppStore {
   setInstalledSoftware: (s: InstalledSoftware[]) => void;
 
   selectedPlanItems: PlanItem[];
+  setSelectedPlanItems: (items: PlanItem[]) => void;
   togglePlanItem: (item: PlanItem) => void;
   clearPlanItems: () => void;
 
@@ -108,6 +109,7 @@ export const useAppStore = create<AppStore>((set) => ({
   setInstalledSoftware: (installedSoftware) => set({ installedSoftware }),
 
   selectedPlanItems: [],
+  setSelectedPlanItems: (selectedPlanItems) => set({ selectedPlanItems }),
   togglePlanItem: (item) =>
     set((state) => {
       const exists = state.selectedPlanItems.some((i) => i.candidate_id === item.candidate_id);

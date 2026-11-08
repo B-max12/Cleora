@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { useAppStore } from '../stores/appStore';
 import { formatBytes } from '../lib/format/bytes';
 import { apiExecuteCleanupPlan } from '../lib/ipc/commands';
+import { DangerZoneModal } from '../components/common/DangerZoneModal';
 import {
   ShieldAlert,
   Trash2,
@@ -20,11 +21,13 @@ export const ReviewPlanPage: React.FC = () => {
   } = useAppStore();
 
   const [isExecuting, setIsExecuting] = useState(false);
+  const [showDangerModal, setShowDangerModal] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const totalLogicalBytes = selectedPlanItems.reduce((acc, i) => acc + i.size_bytes, 0);
 
   const handleConfirmAndExecute = async () => {
+    setShowDangerModal(false);
     setIsExecuting(true);
     setError(null);
     try {
@@ -137,15 +140,23 @@ export const ReviewPlanPage: React.FC = () => {
             Clear Selection
           </button>
           <button
-            onClick={handleConfirmAndExecute}
+            onClick={() => setShowDangerModal(true)}
             disabled={isExecuting}
-            className="flex items-center gap-2 px-6 py-2.5 rounded-input bg-danger text-white text-xs font-semibold shadow hover:opacity-95 transition-opacity disabled:opacity-50"
+            className="flex items-center gap-2 px-6 py-2.5 rounded-input bg-danger text-white text-xs font-semibold shadow hover:opacity-95 transition-opacity disabled:opacity-50 cursor-pointer"
           >
             <Trash2 className="w-4 h-4" />
-            <span>{isExecuting ? 'Moving to Trash...' : 'Confirm and Move to Trash'}</span>
+            <span>{isExecuting ? 'Moving to Trash...' : 'Review & Confirm Move to Trash'}</span>
           </button>
         </div>
       </div>
+
+      <DangerZoneModal
+        isOpen={showDangerModal}
+        onClose={() => setShowDangerModal(false)}
+        onConfirm={handleConfirmAndExecute}
+        itemCount={selectedPlanItems.length}
+        totalBytes={totalLogicalBytes}
+      />
     </div>
   );
 };

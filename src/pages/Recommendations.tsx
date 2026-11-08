@@ -2,10 +2,74 @@ import React from 'react';
 import { useAppStore } from '../stores/appStore';
 import { formatBytes } from '../lib/format/bytes';
 import { apiRevealPath } from '../lib/ipc/commands';
+import { BatchToolbar } from '../components/common/BatchToolbar';
+import type { PlanItem } from '../lib/ipc/types';
 import { Sparkles, ShieldCheck, CheckSquare, Square, ArrowRight, Layers, ExternalLink } from 'lucide-react';
 
 export const RecommendationsPage: React.FC = () => {
-  const { suggestions, selectedPlanItems, togglePlanItem, setActiveView } = useAppStore();
+  const {
+    suggestions,
+    selectedPlanItems,
+    togglePlanItem,
+    setSelectedPlanItems,
+    clearPlanItems,
+    setActiveView,
+  } = useAppStore();
+
+  const handleSelectAll = () => {
+    const items: PlanItem[] = suggestions.map((sug) => ({
+      candidate_id: sug.id,
+      path: sug.path,
+      size_bytes: sug.logical_bytes,
+      is_dir: true,
+      risk_label: sug.risk,
+      action: 'trash',
+    }));
+    setSelectedPlanItems(items);
+  };
+
+  const handleInvert = () => {
+    const currentSelectedPaths = new Set(selectedPlanItems.map((i) => i.path));
+    const items: PlanItem[] = suggestions
+      .filter((sug) => !currentSelectedPaths.has(sug.path))
+      .map((sug) => ({
+        candidate_id: sug.id,
+        path: sug.path,
+        size_bytes: sug.logical_bytes,
+        is_dir: true,
+        risk_label: sug.risk,
+        action: 'trash',
+      }));
+    setSelectedPlanItems(items);
+  };
+
+  const handleSelectLowRisk = () => {
+    const items: PlanItem[] = suggestions
+      .filter((sug) => sug.risk === 'r1_low')
+      .map((sug) => ({
+        candidate_id: sug.id,
+        path: sug.path,
+        size_bytes: sug.logical_bytes,
+        is_dir: true,
+        risk_label: sug.risk,
+        action: 'trash',
+      }));
+    setSelectedPlanItems(items);
+  };
+
+  const handleFilterLarge = () => {
+    const items: PlanItem[] = suggestions
+      .filter((sug) => sug.logical_bytes > 500_000_000)
+      .map((sug) => ({
+        candidate_id: sug.id,
+        path: sug.path,
+        size_bytes: sug.logical_bytes,
+        is_dir: true,
+        risk_label: sug.risk,
+        action: 'trash',
+      }));
+    setSelectedPlanItems(items);
+  };
 
   if (suggestions.length === 0) {
     return (
@@ -36,6 +100,17 @@ export const RecommendationsPage: React.FC = () => {
           </button>
         )}
       </div>
+
+      {/* Batch Action Toolbar */}
+      <BatchToolbar
+        totalCount={suggestions.length}
+        selectedCount={selectedPlanItems.length}
+        onSelectAll={handleSelectAll}
+        onDeselectAll={clearPlanItems}
+        onInvert={handleInvert}
+        onSelectLowRisk={handleSelectLowRisk}
+        onFilterLarge={handleFilterLarge}
+      />
 
       {/* Suggestion Cards */}
       <div className="space-y-4">

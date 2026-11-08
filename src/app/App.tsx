@@ -1,5 +1,6 @@
 import React, { useEffect } from 'react';
 import { useAppStore } from '../stores/appStore';
+import { useGlobalShortcuts } from '../hooks/useGlobalShortcuts';
 import { Shell } from '../components/layout/Shell';
 
 // Pages
@@ -21,6 +22,7 @@ import { HelpPage } from '../pages/Help';
 
 export const App: React.FC = () => {
   const { activeView, theme } = useAppStore();
+  useGlobalShortcuts();
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
