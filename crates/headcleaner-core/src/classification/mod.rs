@@ -1,4 +1,4 @@
-use headcleaner_policy::{ProtectedPathEngine, RiskLevel, RuleEngine};
+use headcleaner_policy::{GitGuard, GitWorktreeStatus, ProtectedPathEngine, RiskLevel, RuleEngine};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
@@ -40,16 +40,30 @@ impl Classifier {
 
         if let Some(file_name) = path.file_name().and_then(|n| n.to_str())
             && let Some(rule) = self.rule_engine.evaluate_directory(file_name, path) {
+                let mut evidence = vec![format!("Matches pattern '{}'", file_name)];
+                let mut risk = rule.default_risk;
+
+                // SB-03: VCS Dirty Workspace Verification Guard
+                let git_status = GitGuard::check_worktree_status(path);
+                if let GitWorktreeStatus::Dirty { summary, .. } = git_status {
+                    evidence.push(format!(
+                        "Warning: {summary}. Uncommitted worktree changes present. Rebuilding could be impacted."
+                    ));
+                    if risk == RiskLevel::R1Low {
+                        risk = RiskLevel::R2Moderate;
+                    }
+                }
+
                 return Some(Suggestion {
                     id: uuid::Uuid::new_v4().to_string(),
                     title: rule.name.clone(),
                     path: path.to_path_buf(),
                     category: rule.ecosystem.clone(),
-                    risk: rule.default_risk,
+                    risk,
                     logical_bytes: size_bytes,
                     explanation: format!("Detected {} in directory {}", rule.name, path.display()),
                     rebuild_hint: rule.rebuild_hint.clone(),
-                    evidence: vec![format!("Matches pattern '{}'", file_name)],
+                    evidence,
                 });
             }
 
