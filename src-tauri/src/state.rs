@@ -14,6 +14,12 @@ pub struct AppState {
     pub latest_duplicates: Arc<Mutex<Vec<DuplicateGroup>>>,
 }
 
+impl Default for AppState {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl AppState {
     pub fn new() -> Self {
         let app_dir = dirs_or_fallback();

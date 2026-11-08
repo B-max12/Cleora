@@ -38,8 +38,8 @@ impl Classifier {
             return None; // Protected files are not cleanup suggestions
         }
 
-        if let Some(file_name) = path.file_name().and_then(|n| n.to_str()) {
-            if let Some(rule) = self.rule_engine.evaluate_directory(file_name, path) {
+        if let Some(file_name) = path.file_name().and_then(|n| n.to_str())
+            && let Some(rule) = self.rule_engine.evaluate_directory(file_name, path) {
                 return Some(Suggestion {
                     id: uuid::Uuid::new_v4().to_string(),
                     title: rule.name.clone(),
@@ -52,7 +52,6 @@ impl Classifier {
                     evidence: vec![format!("Matches pattern '{}'", file_name)],
                 });
             }
-        }
 
         None
     }

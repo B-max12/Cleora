@@ -40,8 +40,8 @@ impl SoftwareInventoryProvider {
             if let Ok(entries) = std::fs::read_dir(path) {
                 for entry in entries.flatten() {
                     let p = entry.path();
-                    if p.extension().map_or(false, |ext| ext == "desktop") {
-                        if let Ok(content) = std::fs::read_to_string(&p) {
+                    if p.extension().is_some_and(|ext| ext == "desktop")
+                        && let Ok(content) = std::fs::read_to_string(&p) {
                             let mut name = None;
                             let mut no_display = false;
 
@@ -54,8 +54,8 @@ impl SoftwareInventoryProvider {
                                 }
                             }
 
-                            if !no_display {
-                                if let Some(app_name) = name {
+                            if !no_display
+                                && let Some(app_name) = name {
                                     apps.push(InstalledSoftware {
                                         id: p.file_name().unwrap().to_string_lossy().to_string(),
                                         display_name: app_name,
@@ -66,9 +66,7 @@ impl SoftwareInventoryProvider {
                                         estimated_size_bytes: None,
                                     });
                                 }
-                            }
                         }
-                    }
                 }
             }
         }

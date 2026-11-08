@@ -104,7 +104,7 @@ impl Scanner {
                     });
 
                     // Emit progress periodically
-                    if total_files % 100 == 0 {
+                    if total_files.is_multiple_of(100) {
                         progress_cb(ScanProgress {
                             scan_id: scan_id.to_string(),
                             stage: "indexing".into(),

@@ -38,11 +38,10 @@ impl DuplicateDetector {
         // Step 1: Group by file size
         let mut size_map: HashMap<u64, Vec<PathBuf>> = HashMap::new();
         for p in paths {
-            if let Ok(meta) = p.metadata() {
-                if meta.is_file() && meta.len() > 0 {
+            if let Ok(meta) = p.metadata()
+                && meta.is_file() && meta.len() > 0 {
                     size_map.entry(meta.len()).or_default().push(p.clone());
                 }
-            }
         }
 
         let mut groups = Vec::new();
