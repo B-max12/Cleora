@@ -123,6 +123,9 @@ impl Scanner {
             }
         }
 
+        // Post-scan hierarchical bottom-up size rollup
+        crate::scan::rollup::HierarchicalRollup::compute_rollup(&mut entries);
+
         ScanResult {
             scan_id: scan_id.to_string(),
             entries,

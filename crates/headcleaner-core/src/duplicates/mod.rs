@@ -1,8 +1,12 @@
+pub mod folder;
+
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::fs::File;
 use std::io::{BufReader, Read};
 use std::path::{Path, PathBuf};
+
+pub use folder::{FolderDuplicateDetector, FolderDuplicateGroup};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DuplicateGroup {
