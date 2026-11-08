@@ -1,0 +1,23 @@
+import React from 'react';
+import { Sidebar } from './Sidebar';
+import { TopBar } from './TopBar';
+import { ActivityBar } from './ActivityBar';
+
+interface ShellProps {
+  children: React.ReactNode;
+}
+
+export const Shell: React.FC<ShellProps> = ({ children }) => {
+  return (
+    <div className="flex h-screen w-screen overflow-hidden bg-bg text-text">
+      <Sidebar />
+      <div className="flex-1 flex flex-col min-w-0">
+        <TopBar />
+        <main className="flex-1 overflow-y-auto">
+          {children}
+        </main>
+        <ActivityBar />
+      </div>
+    </div>
+  );
+};

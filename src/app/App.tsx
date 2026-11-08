@@ -1,0 +1,69 @@
+import React, { useEffect } from 'react';
+import { useAppStore } from '../stores/appStore';
+import { Shell } from '../components/layout/Shell';
+
+// Pages
+import { OnboardingPage } from '../pages/Onboarding';
+import { OverviewPage } from '../pages/Overview';
+import { AnalyzePage } from '../pages/Analyze';
+import { ScanProgressPage } from '../pages/ScanProgress';
+import { ExplorerPage } from '../pages/Explorer';
+import { RecommendationsPage } from '../pages/Recommendations';
+import { DuplicatesPage } from '../pages/Duplicates';
+import { DeveloperPage } from '../pages/Developer';
+import { ApplicationsPage } from '../pages/Applications';
+import { ReviewPlanPage } from '../pages/ReviewPlan';
+import { ActionProgressPage } from '../pages/ActionProgress';
+import { RecoveryPage } from '../pages/Recovery';
+import { HistoryPage } from '../pages/History';
+import { SettingsPage } from '../pages/Settings';
+import { HelpPage } from '../pages/Help';
+
+export const App: React.FC = () => {
+  const { activeView, theme } = useAppStore();
+
+  useEffect(() => {
+    document.documentElement.setAttribute('data-theme', theme);
+  }, [theme]);
+
+  if (activeView === 'onboarding') {
+    return <OnboardingPage />;
+  }
+
+  const renderCurrentView = () => {
+    switch (activeView) {
+      case 'overview':
+        return <OverviewPage />;
+      case 'analyze':
+        return <AnalyzePage />;
+      case 'scan_progress':
+        return <ScanProgressPage />;
+      case 'explorer':
+        return <ExplorerPage />;
+      case 'recommendations':
+        return <RecommendationsPage />;
+      case 'duplicates':
+        return <DuplicatesPage />;
+      case 'developer':
+        return <DeveloperPage />;
+      case 'applications':
+        return <ApplicationsPage />;
+      case 'review_plan':
+        return <ReviewPlanPage />;
+      case 'action_progress':
+        return <ActionProgressPage />;
+      case 'recovery':
+        return <RecoveryPage />;
+      case 'history':
+        return <HistoryPage />;
+      case 'settings':
+        return <SettingsPage />;
+      case 'help':
+        return <HelpPage />;
+      default:
+        return <OverviewPage />;
+    }
+  };
+
+  return <Shell>{renderCurrentView()}</Shell>;
+};

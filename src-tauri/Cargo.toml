@@ -1,0 +1,29 @@
+[package]
+name = "headcleaner"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+name = "headcleaner_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build.workspace = true
+
+[dependencies]
+headcleaner-policy.workspace = true
+headcleaner-platform.workspace = true
+headcleaner-db.workspace = true
+headcleaner-core.workspace = true
+tauri.workspace = true
+tauri-plugin-shell.workspace = true
+tauri-plugin-dialog.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+tokio.workspace = true
+chrono.workspace = true
+uuid.workspace = true

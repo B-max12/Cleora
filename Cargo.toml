@@ -1,0 +1,42 @@
+[workspace]
+members = [
+    "src-tauri",
+    "crates/headcleaner-core",
+    "crates/headcleaner-platform",
+    "crates/headcleaner-db",
+    "crates/headcleaner-policy",
+    "crates/headcleaner-test-fixtures",
+]
+resolver = "2"
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+authors = ["Aur Labs <dev@aurlabs.internal>"]
+
+[workspace.dependencies]
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+thiserror = "2.0"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt"] }
+tokio = { version = "1.43", features = ["full"] }
+rusqlite = { version = "0.33", features = ["bundled"] }
+blake3 = "1.5"
+walkdir = "2.5"
+chrono = { version = "0.4", features = ["serde"] }
+uuid = { version = "1.15", features = ["v4", "serde"] }
+tauri = { version = "2.2", features = [] }
+tauri-build = { version = "2.2", features = [] }
+tauri-plugin-shell = "2.2"
+tauri-plugin-dialog = "2.2"
+proptest = "1.6"
+libc = "0.2"
+
+# Internal crates
+headcleaner-policy = { path = "crates/headcleaner-policy" }
+headcleaner-platform = { path = "crates/headcleaner-platform" }
+headcleaner-db = { path = "crates/headcleaner-db" }
+headcleaner-core = { path = "crates/headcleaner-core" }
+headcleaner-test-fixtures = { path = "crates/headcleaner-test-fixtures" }
