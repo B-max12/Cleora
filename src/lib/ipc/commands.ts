@@ -190,3 +190,19 @@ export async function apiListSoftware(): Promise<InstalledSoftware[]> {
   return await invoke<InstalledSoftware[]>('list_software');
 }
 
+export async function apiPickDirectory(): Promise<string | null> {
+  if (!isTauri) {
+    return '/mnt/hdd/Projects/Cleora';
+  }
+  return await invoke<string | null>('pick_directory');
+}
+
+export async function apiRevealPath(path: string): Promise<void> {
+  if (!isTauri) {
+    console.log('[Mock Reveal in File Manager]', path);
+    return;
+  }
+  return await invoke<void>('reveal_path', { path });
+}
+
+

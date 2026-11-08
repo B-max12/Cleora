@@ -2,7 +2,8 @@ import React, { useEffect, useState } from 'react';
 import { useAppStore } from '../stores/appStore';
 import { apiListVolumes, apiListSuggestions, apiListDuplicates } from '../lib/ipc/commands';
 import { formatBytes } from '../lib/format/bytes';
-import { HardDrive, Sparkles, ArrowRight, RefreshCw } from 'lucide-react';
+import { StorageRing, type StorageSegment } from '../components/charts/StorageRing';
+import { HardDrive, Sparkles, ArrowRight, RefreshCw, PieChart } from 'lucide-react';
 
 export const OverviewPage: React.FC = () => {
   const {
@@ -103,6 +104,69 @@ export const OverviewPage: React.FC = () => {
           </span>
         </div>
       </div>
+
+      {/* Storage Ring Visual Intelligence */}
+      {volumes.length > 0 && (
+        <div className="p-6 rounded-card bg-surface border border-border space-y-4">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <PieChart className="w-4 h-4 text-accent" />
+              <h2 className="text-sm font-semibold text-text">Storage Distribution & Reclaim Opportunities</h2>
+            </div>
+            <span className="text-xs text-text-muted">
+              {formatBytes(volumes.reduce((a, b) => a + b.capacity_bytes, 0))} Total Monitored Capacity
+            </span>
+          </div>
+
+          {(() => {
+            const totalCapacity = volumes.reduce((a, b) => a + b.capacity_bytes, 0);
+            const totalAvailable = volumes.reduce((a, b) => a + b.available_bytes, 0);
+            const devCachesBytes = suggestions.reduce((a, b) => a + b.logical_bytes, 0);
+            const duplicatesBytes = duplicates.reduce(
+              (a, b) => a + b.size_bytes * Math.max(0, b.file_paths.length - 1),
+              0
+            );
+            const usedBytes = Math.max(0, totalCapacity - totalAvailable);
+            const otherUsedBytes = Math.max(0, usedBytes - devCachesBytes - duplicatesBytes);
+
+            const segments: StorageSegment[] = [
+              {
+                id: 'available',
+                label: 'Free Space',
+                value: totalAvailable,
+                color: 'oklch(0.65 0.15 150)', // Emerald green
+              },
+              {
+                id: 'other_used',
+                label: 'System & User Data',
+                value: otherUsedBytes,
+                color: 'oklch(0.45 0.05 240)', // Muted Slate
+              },
+              {
+                id: 'dev_caches',
+                label: 'Reclaimable Dev Caches',
+                value: devCachesBytes,
+                color: 'oklch(0.60 0.18 290)', // Purple / Violet
+              },
+              {
+                id: 'duplicates',
+                label: 'Exact Duplicate Copies',
+                value: duplicatesBytes,
+                color: 'oklch(0.70 0.16 55)', // Amber / Orange
+              },
+            ];
+
+            return (
+              <StorageRing
+                totalBytes={totalCapacity}
+                segments={segments}
+                centerSubtitle="Capacity Used"
+                centerTitle={`${totalCapacity > 0 ? Math.round((usedBytes / totalCapacity) * 100) : 0}%`}
+              />
+            );
+          })()}
+        </div>
+      )}
 
       {/* Mounted Volumes */}
       <div className="space-y-3">

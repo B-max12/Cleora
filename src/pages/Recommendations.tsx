@@ -1,7 +1,8 @@
 import React from 'react';
 import { useAppStore } from '../stores/appStore';
 import { formatBytes } from '../lib/format/bytes';
-import { Sparkles, ShieldCheck, CheckSquare, Square, ArrowRight, Layers } from 'lucide-react';
+import { apiRevealPath } from '../lib/ipc/commands';
+import { Sparkles, ShieldCheck, CheckSquare, Square, ArrowRight, Layers, ExternalLink } from 'lucide-react';
 
 export const RecommendationsPage: React.FC = () => {
   const { suggestions, selectedPlanItems, togglePlanItem, setActiveView } = useAppStore();
@@ -112,6 +113,14 @@ export const RecommendationsPage: React.FC = () => {
                 </span>
                 <div className="flex gap-2">
                   <button
+                    onClick={() => apiRevealPath(sug.path)}
+                    title="Reveal in File Manager"
+                    className="px-2.5 py-1.5 rounded-input bg-surface-raised border border-border text-text-muted hover:text-accent hover:bg-border transition-colors flex items-center gap-1 cursor-pointer"
+                  >
+                    <ExternalLink className="w-3.5 h-3.5" />
+                    <span>Reveal</span>
+                  </button>
+                  <button
                     onClick={() =>
                       togglePlanItem({
                         candidate_id: sug.id,
@@ -122,7 +131,7 @@ export const RecommendationsPage: React.FC = () => {
                         action: 'trash',
                       })
                     }
-                    className={`px-3 py-1.5 rounded-input font-medium transition-colors ${
+                    className={`px-3 py-1.5 rounded-input font-medium transition-colors cursor-pointer ${
                       isSelected
                         ? 'bg-accent text-accent-contrast'
                         : 'bg-surface-raised border border-border text-text hover:bg-border'

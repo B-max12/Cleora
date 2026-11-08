@@ -10,6 +10,7 @@ use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering;
 use tauri::{AppHandle, Emitter, State};
+use tauri_plugin_dialog::DialogExt;
 
 #[derive(Debug, Serialize, Deserialize)]
 pub struct SystemOverview {
@@ -138,4 +139,18 @@ pub fn open_uninstaller(app_id: String) -> Result<bool, String> {
     // For Linux desktop entries, reveal desktop file or trigger package manager info
     tracing::info!("Requested uninstaller delegation for {}", app_id);
     Ok(true)
+}
+
+#[tauri::command]
+pub async fn pick_directory(app: AppHandle) -> Result<Option<String>, String> {
+    let (tx, rx) = tokio::sync::oneshot::channel();
+    app.dialog().file().pick_folder(move |folder_path| {
+        let _ = tx.send(folder_path.map(|p| p.to_string()));
+    });
+    rx.await.map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn reveal_path(path: String) -> Result<(), String> {
+    headcleaner_platform::reveal_in_file_manager(&path)
 }

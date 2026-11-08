@@ -1,8 +1,8 @@
 import React, { useState } from 'react';
 import { useAppStore } from '../stores/appStore';
 import { formatBytes } from '../lib/format/bytes';
-import { apiRestoreItem } from '../lib/ipc/commands';
-import { RotateCcw, ShieldCheck, CheckCircle2 } from 'lucide-react';
+import { apiRestoreItem, apiRevealPath } from '../lib/ipc/commands';
+import { RotateCcw, ShieldCheck, CheckCircle2, ExternalLink } from 'lucide-react';
 
 export const RecoveryPage: React.FC = () => {
   const { executionSummary } = useAppStore();
@@ -76,8 +76,15 @@ export const RecoveryPage: React.FC = () => {
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-4 shrink-0">
+                  <div className="flex items-center gap-3 shrink-0">
                     <span className="font-medium text-text">{formatBytes(item.size_bytes)}</span>
+                    <button
+                      onClick={() => apiRevealPath(item.trash_path!)}
+                      title="Reveal in File Manager"
+                      className="p-1.5 rounded-input bg-surface-raised border border-border hover:bg-border text-text-muted hover:text-accent transition-colors cursor-pointer"
+                    >
+                      <ExternalLink className="w-3.5 h-3.5" />
+                    </button>
                     {isRestored ? (
                       <span className="text-xs text-success font-medium flex items-center gap-1">
                         <CheckCircle2 className="w-3.5 h-3.5" />
@@ -86,7 +93,7 @@ export const RecoveryPage: React.FC = () => {
                     ) : (
                       <button
                         onClick={() => handleRestore(item.trash_path!, item.original_path)}
-                        className="px-3 py-1.5 rounded-input bg-surface-raised border border-border hover:bg-border text-xs font-semibold text-text transition-colors flex items-center gap-1.5"
+                        className="px-3 py-1.5 rounded-input bg-surface-raised border border-border hover:bg-border text-xs font-semibold text-text transition-colors flex items-center gap-1.5 cursor-pointer"
                       >
                         <RotateCcw className="w-3.5 h-3.5 text-accent" />
                         <span>Restore File</span>

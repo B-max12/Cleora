@@ -1,7 +1,8 @@
 import React from 'react';
 import { useAppStore } from '../stores/appStore';
 import { formatBytes } from '../lib/format/bytes';
-import { Copy, CheckSquare, Square, ArrowRight, CheckCircle2 } from 'lucide-react';
+import { apiRevealPath } from '../lib/ipc/commands';
+import { Copy, CheckSquare, Square, ArrowRight, CheckCircle2, ExternalLink } from 'lucide-react';
 
 export const DuplicatesPage: React.FC = () => {
   const { duplicates, selectedPlanItems, togglePlanItem, setActiveView } = useAppStore();
@@ -105,7 +106,14 @@ export const DuplicatesPage: React.FC = () => {
                         </span>
                       </div>
 
-                      <div className="text-right shrink-0">
+                      <div className="text-right shrink-0 flex items-center gap-2">
+                        <button
+                          onClick={() => apiRevealPath(filePath)}
+                          title="Reveal in File Manager"
+                          className="p-1 rounded text-text-muted hover:text-accent hover:bg-surface-raised transition-colors cursor-pointer"
+                        >
+                          <ExternalLink className="w-3.5 h-3.5" />
+                        </button>
                         {isPrimary ? (
                           <span className="text-xs text-success font-medium">Authoritative Copy</span>
                         ) : (

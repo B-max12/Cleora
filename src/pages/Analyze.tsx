@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { useAppStore } from '../stores/appStore';
-import { apiStartScan } from '../lib/ipc/commands';
-import { Folder, Play, ShieldAlert, Cpu, Sparkles } from 'lucide-react';
+import { apiStartScan, apiPickDirectory } from '../lib/ipc/commands';
+import { Folder, FolderSearch, Play, ShieldAlert, Cpu, Sparkles } from 'lucide-react';
 
 export const AnalyzePage: React.FC = () => {
   const {
@@ -68,6 +68,17 @@ export const AnalyzePage: React.FC = () => {
               placeholder="/home/username or C:\Users\..."
             />
           </div>
+          <button
+            type="button"
+            onClick={async () => {
+              const picked = await apiPickDirectory();
+              if (picked) setSelectedScanPath(picked);
+            }}
+            className="px-4 py-2 bg-surface-raised hover:bg-border text-text font-medium text-xs rounded-input border border-border flex items-center gap-1.5 transition-colors cursor-pointer"
+          >
+            <FolderSearch className="w-3.5 h-3.5 text-accent" />
+            Browse...
+          </button>
         </div>
         <p className="text-[11px] text-text-muted">
           Protected system directories (`/etc`, `C:\Windows`) and `.git` trees are protected by default.
