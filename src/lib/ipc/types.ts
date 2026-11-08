@@ -110,3 +110,4 @@ export interface InstalledSoftware {
   uninstall_supported: boolean;
   estimated_size_bytes?: number;
 }
+

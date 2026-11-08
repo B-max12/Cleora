@@ -189,3 +189,4 @@ export async function apiListSoftware(): Promise<InstalledSoftware[]> {
   }
   return await invoke<InstalledSoftware[]>('list_software');
 }
+

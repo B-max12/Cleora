@@ -57,3 +57,4 @@ export const ActivityBar: React.FC = () => {
     </div>
   );
 };
+

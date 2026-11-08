@@ -121,3 +121,4 @@ mod tests {
         assert_eq!(summary.items[0].state, CleanupState::SkippedChanged);
     }
 }
+

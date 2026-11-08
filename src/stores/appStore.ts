@@ -127,3 +127,4 @@ export const useAppStore = create<AppStore>((set) => ({
   executionSummary: null,
   setExecutionSummary: (executionSummary) => set({ executionSummary }),
 }));
+

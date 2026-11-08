@@ -67,3 +67,4 @@ export const App: React.FC = () => {
 
   return <Shell>{renderCurrentView()}</Shell>;
 };
+

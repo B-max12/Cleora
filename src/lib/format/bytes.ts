@@ -7,3 +7,4 @@ export function formatBytes(bytes: number, decimals = 1): string {
   const val = parseFloat((bytes / Math.pow(k, i)).toFixed(dm));
   return `${val} ${sizes[i]}`;
 }
+

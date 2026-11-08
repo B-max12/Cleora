@@ -16,3 +16,4 @@ Every proposed change must adhere to our non-negotiable safety policy:
 2. Ensure strict clippy compliance: `cargo clippy --workspace -- -D warnings`
 3. Ensure TypeScript builds without error: `pnpm build`
 4. Submit PR with detailed descriptions and reproduction steps.
+
