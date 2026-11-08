@@ -28,10 +28,10 @@ impl HierarchicalRollup {
 
         // 2. Assign the accumulated size to each directory entry present in the scan
         for entry in entries.iter_mut() {
-            if entry.is_dir {
-                if let Some(&total_size) = dir_sizes.get(&entry.path) {
-                    entry.size_bytes = total_size;
-                }
+            if entry.is_dir
+                && let Some(&total_size) = dir_sizes.get(&entry.path)
+            {
+                entry.size_bytes = total_size;
             }
         }
     }

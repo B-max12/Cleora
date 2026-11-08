@@ -1,7 +1,11 @@
+pub mod vault;
+
 use crate::errors::CoreError;
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::{Path, PathBuf};
+
+pub use vault::{RecoveryVault, VaultManifestEntry};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct RecoveryItem {

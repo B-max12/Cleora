@@ -16,5 +16,7 @@ pub enum CoreError {
     NotFound(String),
     #[error("Restore conflict at path: {0}")]
     RestoreConflict(String),
+    #[error("Vault error: {0}")]
+    Vault(String),
 }
 

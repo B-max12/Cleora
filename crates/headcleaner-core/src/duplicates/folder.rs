@@ -30,14 +30,13 @@ impl FolderDuplicateDetector {
                 continue;
             }
 
-            if let Some((merkle_hash, total_bytes, file_count)) = Self::compute_directory_merkle(dir) {
-                if file_count > 0 && total_bytes > 0 {
+            if let Some((merkle_hash, total_bytes, file_count)) = Self::compute_directory_merkle(dir)
+                && file_count > 0 && total_bytes > 0 {
                     let entry = merkle_groups
                         .entry(merkle_hash)
                         .or_insert((total_bytes, file_count, Vec::new()));
                     entry.2.push(dir.clone());
                 }
-            }
         }
 
         let mut result = Vec::new();
