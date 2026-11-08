@@ -111,3 +111,30 @@ export interface InstalledSoftware {
   estimated_size_bytes?: number;
 }
 
+export interface ScanSessionRecord {
+  id: string;
+  mode: string;
+  status: string;
+  started_at: string;
+  ended_at?: string;
+  files_seen: number;
+  bytes_seen: number;
+  skipped_count: number;
+  error_count: number;
+}
+
+export interface CleanupOperationRecord {
+  id: string;
+  created_at: string;
+  kind: string;
+  state: string;
+  estimate_bytes: number;
+  observed_delta_bytes: number;
+  items_count: number;
+}
+
+export interface HistoryData {
+  sessions: ScanSessionRecord[];
+  operations: CleanupOperationRecord[];
+}
+

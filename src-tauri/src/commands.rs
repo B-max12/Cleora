@@ -53,17 +53,30 @@ pub async fn start_scan(
     let scan_id = uuid::Uuid::new_v4().to_string();
     state.active_scan_cancel.store(false, Ordering::Relaxed);
 
+    let _ = headcleaner_db::ScanRepository::create_session(&state.db, &scan_id, &_mode, &path);
+
     let cancel_token = state.active_scan_cancel.clone();
     let app_handle = app.clone();
+    let scan_id_cloned = scan_id.clone();
 
     // Run scan in background blocking thread
     let result = tokio::task::spawn_blocking(move || {
-        Scanner::scan_directory(&scan_id, &target_path, cancel_token, |prog: ScanProgress| {
+        Scanner::scan_directory(&scan_id_cloned, &target_path, cancel_token, |prog: ScanProgress| {
             let _ = app_handle.emit("scan:progress", prog);
         })
     })
     .await
     .map_err(|e| e.to_string())?;
+
+    let _ = headcleaner_db::ScanRepository::complete_session(
+        &state.db,
+        &scan_id,
+        "completed",
+        result.total_files as i64,
+        result.total_bytes as i64,
+        result.skipped_count as i64,
+        result.error_count as i64,
+    );
 
     // Classify suggestions and find duplicates
     let classifier = Classifier::new();
@@ -117,9 +130,61 @@ pub fn preview_cleanup_plan(items: Vec<PlanItem>) -> Result<CleanupPlan, String>
     PlanBuilder::build_plan(items).map_err(|e| e.to_string())
 }
 
+#[derive(Debug, Serialize, Deserialize)]
+pub struct HistoryData {
+    pub sessions: Vec<headcleaner_db::ScanSessionRecord>,
+    pub operations: Vec<headcleaner_db::CleanupOperationRecord>,
+}
+
 #[tauri::command]
-pub fn execute_cleanup_plan(items: Vec<PlanItem>) -> Result<CleanupExecutionSummary, String> {
-    CleanupExecutor::execute_plan(&items).map_err(|e| e.to_string())
+pub fn execute_cleanup_plan(
+    items: Vec<PlanItem>,
+    state: State<'_, AppState>,
+) -> Result<CleanupExecutionSummary, String> {
+    let vols_before = VolumeProvider::list_volumes();
+    let total_avail_before: u64 = vols_before.iter().map(|v| v.available_bytes).sum();
+
+    let summary = CleanupExecutor::execute_plan(&items).map_err(|e| e.to_string())?;
+
+    let vols_after = VolumeProvider::list_volumes();
+    let total_avail_after: u64 = vols_after.iter().map(|v| v.available_bytes).sum();
+    let observed_delta = total_avail_after.saturating_sub(total_avail_before) as i64;
+
+    // Record in SQLite
+    let op_id = uuid::Uuid::new_v4().to_string();
+    let now = chrono::Utc::now().to_rfc3339();
+    let op_record = headcleaner_db::CleanupOperationRecord {
+        id: op_id.clone(),
+        created_at: now,
+        kind: "trash".into(),
+        state: "completed".into(),
+        estimate_bytes: summary.total_bytes_affected as i64,
+        observed_delta_bytes: observed_delta,
+        items_count: summary.items.len(),
+    };
+    let item_records: Vec<headcleaner_db::CleanupItemRecord> = summary
+        .items
+        .iter()
+        .map(|i| headcleaner_db::CleanupItemRecord {
+            id: uuid::Uuid::new_v4().to_string(),
+            operation_id: op_id.clone(),
+            original_path: i.original_path.to_string_lossy().to_string(),
+            destination_path: i.trash_path.as_ref().map(|p| p.to_string_lossy().to_string()),
+            size_bytes: i.size_bytes as i64,
+            state: format!("{:?}", i.state).to_lowercase(),
+        })
+        .collect();
+
+    let _ = headcleaner_db::ScanRepository::record_cleanup_operation(&state.db, &op_record, &item_records);
+
+    Ok(summary)
+}
+
+#[tauri::command]
+pub fn get_history(state: State<'_, AppState>) -> Result<HistoryData, String> {
+    let sessions = headcleaner_db::ScanRepository::list_sessions(&state.db).unwrap_or_default();
+    let operations = headcleaner_db::ScanRepository::list_cleanup_operations(&state.db).unwrap_or_default();
+    Ok(HistoryData { sessions, operations })
 }
 
 #[tauri::command]

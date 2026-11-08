@@ -15,6 +15,27 @@ pub struct ScanSessionRecord {
     pub error_count: i64,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CleanupOperationRecord {
+    pub id: String,
+    pub created_at: String,
+    pub kind: String,
+    pub state: String,
+    pub estimate_bytes: i64,
+    pub observed_delta_bytes: i64,
+    pub items_count: usize,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CleanupItemRecord {
+    pub id: String,
+    pub operation_id: String,
+    pub original_path: String,
+    pub destination_path: Option<String>,
+    pub size_bytes: i64,
+    pub state: String,
+}
+
 pub struct ScanRepository;
 
 impl ScanRepository {
@@ -48,14 +69,13 @@ impl ScanRepository {
         })
     }
 
-    pub fn get_latest_session(db: &Database) -> Result<Option<ScanSessionRecord>, rusqlite::Error> {
+    pub fn list_sessions(db: &Database) -> Result<Vec<ScanSessionRecord>, rusqlite::Error> {
         db.with_conn(|conn| {
             let mut stmt = conn.prepare(
-                "SELECT id, mode, status, started_at, ended_at, files_seen, bytes_seen, skipped_count, error_count FROM scan_sessions ORDER BY started_at DESC LIMIT 1"
+                "SELECT id, mode, status, started_at, ended_at, files_seen, bytes_seen, skipped_count, error_count FROM scan_sessions ORDER BY started_at DESC LIMIT 50"
             )?;
-            let mut rows = stmt.query([])?;
-            if let Some(row) = rows.next()? {
-                Ok(Some(ScanSessionRecord {
+            let rows = stmt.query_map([], |row| {
+                Ok(ScanSessionRecord {
                     id: row.get(0)?,
                     mode: row.get(1)?,
                     status: row.get(2)?,
@@ -65,10 +85,72 @@ impl ScanRepository {
                     bytes_seen: row.get(6)?,
                     skipped_count: row.get(7)?,
                     error_count: row.get(8)?,
-                }))
-            } else {
-                Ok(None)
+                })
+            })?;
+
+            let mut results = Vec::new();
+            for r in rows {
+                results.push(r?);
             }
+            Ok(results)
+        })
+        .map_err(|e| match e {
+            crate::db::DbError::Sqlite(err) => err,
+            _ => rusqlite::Error::QueryReturnedNoRows,
+        })
+    }
+
+    pub fn record_cleanup_operation(
+        db: &Database,
+        op: &CleanupOperationRecord,
+        items: &[CleanupItemRecord],
+    ) -> Result<(), rusqlite::Error> {
+        db.with_conn(|conn| {
+            let tx = conn.transaction()?;
+
+            tx.execute(
+                "INSERT INTO cleanup_operations (id, created_at, kind, state, confirmed_at, estimate_bytes, observed_delta_bytes) VALUES (?1, ?2, ?3, ?4, ?2, ?5, ?6)",
+                params![op.id, op.created_at, op.kind, op.state, op.estimate_bytes, op.observed_delta_bytes],
+            )?;
+
+            for item in items {
+                tx.execute(
+                    "INSERT INTO cleanup_items (id, operation_id, original_path, destination_path, logical_bytes, state) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+                    params![item.id, item.operation_id, item.original_path, item.destination_path, item.size_bytes, item.state],
+                )?;
+            }
+
+            tx.commit()?;
+            Ok(())
+        })
+        .map_err(|e| match e {
+            crate::db::DbError::Sqlite(err) => err,
+            _ => rusqlite::Error::QueryReturnedNoRows,
+        })
+    }
+
+    pub fn list_cleanup_operations(db: &Database) -> Result<Vec<CleanupOperationRecord>, rusqlite::Error> {
+        db.with_conn(|conn| {
+            let mut stmt = conn.prepare(
+                "SELECT c.id, c.created_at, c.kind, c.state, c.estimate_bytes, c.observed_delta_bytes, COUNT(i.id) FROM cleanup_operations c LEFT JOIN cleanup_items i ON c.id = i.operation_id GROUP BY c.id ORDER BY c.created_at DESC LIMIT 50"
+            )?;
+            let rows = stmt.query_map([], |row| {
+                Ok(CleanupOperationRecord {
+                    id: row.get(0)?,
+                    created_at: row.get(1)?,
+                    kind: row.get(2)?,
+                    state: row.get(3)?,
+                    estimate_bytes: row.get(4)?,
+                    observed_delta_bytes: row.get(5)?,
+                    items_count: row.get::<_, usize>(6).unwrap_or(0),
+                })
+            })?;
+
+            let mut results = Vec::new();
+            for r in rows {
+                results.push(r?);
+            }
+            Ok(results)
         })
         .map_err(|e| match e {
             crate::db::DbError::Sqlite(err) => err,

@@ -4,6 +4,7 @@ import type {
   CleanupPlan,
   DuplicateGroup,
   InstalledSoftware,
+  HistoryData,
   PlanItem,
   ScanResult,
   Suggestion,
@@ -203,6 +204,38 @@ export async function apiRevealPath(path: string): Promise<void> {
     return;
   }
   return await invoke<void>('reveal_path', { path });
+}
+
+export async function apiGetHistory(): Promise<HistoryData> {
+  if (!isTauri) {
+    return {
+      sessions: [
+        {
+          id: 'mock-session-1',
+          mode: 'quick',
+          status: 'completed',
+          started_at: new Date(Date.now() - 3600000).toISOString(),
+          ended_at: new Date(Date.now() - 3590000).toISOString(),
+          files_seen: 1420,
+          bytes_seen: 1_650_000_000,
+          skipped_count: 3,
+          error_count: 0,
+        },
+      ],
+      operations: [
+        {
+          id: 'mock-op-1',
+          created_at: new Date(Date.now() - 1800000).toISOString(),
+          kind: 'trash',
+          state: 'completed',
+          estimate_bytes: 450_000_000,
+          observed_delta_bytes: 450_000_000,
+          items_count: 2,
+        },
+      ],
+    };
+  }
+  return await invoke<HistoryData>('get_history');
 }
 
 

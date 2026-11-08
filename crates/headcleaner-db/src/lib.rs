@@ -3,4 +3,5 @@ pub mod migrations;
 pub mod repositories;
 
 pub use db::Database;
+pub use repositories::{CleanupItemRecord, CleanupOperationRecord, ScanRepository, ScanSessionRecord};
 

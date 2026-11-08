@@ -27,7 +27,8 @@ pub fn run() {
             list_software,
             open_uninstaller,
             pick_directory,
-            reveal_path
+            reveal_path,
+            get_history
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
