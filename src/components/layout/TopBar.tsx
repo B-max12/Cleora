@@ -1,10 +1,39 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { useAppStore } from '../../stores/appStore';
-import { Sun, Moon, FolderSearch, ShieldCheck, ClipboardCheck } from 'lucide-react';
+import { apiCheckLowDiskSpace, apiGetSystemOverview } from '../../lib/ipc/commands';
+import { formatBytes } from '../../lib/format/bytes';
+import {
+  Sun,
+  Moon,
+  FolderSearch,
+  ShieldCheck,
+  ClipboardCheck,
+  AlertTriangle,
+} from 'lucide-react';
 
 export const TopBar: React.FC = () => {
-  const { activeView, theme, toggleTheme, setActiveView, isScanning, selectedPlanItems } =
-    useAppStore();
+  const {
+    activeView,
+    theme,
+    toggleTheme,
+    setActiveView,
+    isScanning,
+    selectedPlanItems,
+    lowDiskAlert,
+    setLowDiskAlert,
+    setHomeDir,
+  } = useAppStore();
+
+  useEffect(() => {
+    apiGetSystemOverview()
+      .then((ov) => {
+        if (ov.home_dir) setHomeDir(ov.home_dir);
+      })
+      .catch(() => {});
+    apiCheckLowDiskSpace()
+      .then(setLowDiskAlert)
+      .catch(() => {});
+  }, []);
 
   const titleMap: Record<string, string> = {
     overview: 'Home & System Space Audit',
@@ -14,12 +43,12 @@ export const TopBar: React.FC = () => {
     recommendations: 'Clean Up Hub — Safe Actions & Caches',
     duplicates: 'Duplicate Files Finder',
     developer: 'Developer Project Caches',
-    applications: 'Installed Applications',
+    applications: 'Restore, History & Applications',
     review_plan: 'Review Trash Plan',
     action_progress: 'Cleanup Summary',
-    recovery: 'Recovery Center',
-    history: 'Cleanup History & Audit Logs',
-    settings: 'Settings & Safety Defaults',
+    recovery: 'Restore, History & Applications',
+    history: 'Restore, History & Applications',
+    settings: 'Settings & Scheduled Cleanup',
     help: 'Help & Storage Guide',
     onboarding: 'Welcome to Cleora',
   };
@@ -34,6 +63,19 @@ export const TopBar: React.FC = () => {
           <ShieldCheck className="w-3.5 h-3.5 text-success shrink-0" />
           <span>Safe Mode Active</span>
         </span>
+        {lowDiskAlert?.has_low_disk && (
+          <button
+            type="button"
+            onClick={() => setActiveView('overview')}
+            className="text-xs text-danger font-semibold px-2.5 py-0.5 rounded-full bg-danger/10 border border-danger/30 flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+            <span>
+              Low Disk on {lowDiskAlert.mount_point} ({formatBytes(lowDiskAlert.available_bytes)}{' '}
+              free)
+            </span>
+          </button>
+        )}
       </div>
 
       <div className="flex items-center gap-2.5 shrink-0">
@@ -73,4 +115,3 @@ export const TopBar: React.FC = () => {
     </header>
   );
 };
-

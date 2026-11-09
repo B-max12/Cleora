@@ -1,7 +1,7 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useAppStore } from '../stores/appStore';
 import { formatBytes } from '../lib/format/bytes';
-import { apiExecuteCleanupPlan } from '../lib/ipc/commands';
+import { apiExecuteCleanupPlan, apiListVolumes } from '../lib/ipc/commands';
 import { DangerZoneModal } from '../components/common/DangerZoneModal';
 import {
   ShieldAlert,
@@ -10,6 +10,8 @@ import {
   AlertTriangle,
   Folder,
   FileText,
+  HardDrive,
+  ArrowRight,
 } from 'lucide-react';
 
 export const ReviewPlanPage: React.FC = () => {
@@ -18,13 +20,26 @@ export const ReviewPlanPage: React.FC = () => {
     clearPlanItems,
     setActiveView,
     setExecutionSummary,
+    volumes,
+    setVolumes,
   } = useAppStore();
 
   const [isExecuting, setIsExecuting] = useState(false);
   const [showDangerModal, setShowDangerModal] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  useEffect(() => {
+    if (volumes.length === 0) {
+      apiListVolumes().then(setVolumes).catch(() => {});
+    }
+  }, []);
+
   const totalLogicalBytes = selectedPlanItems.reduce((acc, i) => acc + i.size_bytes, 0);
+
+  const primaryVol =
+    volumes.find((v) => v.mount_point === '/') || volumes[0] || null;
+  const currentFree = primaryVol?.available_bytes || 0;
+  const projectedFree = currentFree + totalLogicalBytes;
 
   const handleConfirmAndExecute = async () => {
     setShowDangerModal(false);
@@ -48,33 +63,73 @@ export const ReviewPlanPage: React.FC = () => {
         <ShieldAlert className="w-12 h-12 mx-auto stroke-1 text-text-muted" />
         <h3 className="text-sm font-semibold text-text">No items selected in cleanup plan</h3>
         <p className="text-xs">
-          Select items from Recommendations, Duplicates, or Explorer to prepare a safe cleanup plan.
+          Select items from Clean Up Hub, Duplicates, or Storage Map to prepare a safe cleanup plan.
         </p>
         <button
+          type="button"
           onClick={() => setActiveView('recommendations')}
-          className="px-4 py-2 rounded-input bg-accent text-accent-contrast font-medium text-xs shadow"
+          className="px-4 py-2 rounded-input bg-accent text-accent-contrast font-medium text-xs shadow cursor-pointer"
         >
-          Browse Recommendations
+          Browse Clean Up Hub
         </button>
       </div>
     );
   }
 
   return (
-    <div className="p-8 max-w-4xl mx-auto space-y-8 select-none">
+    <div className="p-8 max-w-4xl mx-auto space-y-6 select-none">
       {/* Sticky Safety Header */}
-      <div className="p-6 rounded-card bg-surface border border-border shadow-sm flex items-center justify-between">
+      <div className="p-6 rounded-card bg-surface border border-border shadow-sm flex flex-wrap items-center justify-between gap-4">
         <div>
           <span className="text-[11px] font-bold text-accent uppercase tracking-wider block">
             Mandatory Verification Gate
           </span>
-          <h1 className="text-xl font-bold tracking-tight text-text">Review before anything changes</h1>
+          <h1 className="text-xl font-bold tracking-tight text-text">
+            Review before anything changes
+          </h1>
         </div>
         <div className="text-right">
           <div className="text-xl font-bold text-text">{formatBytes(totalLogicalBytes)}</div>
-          <span className="text-xs text-text-muted">Total Selected</span>
+          <span className="text-xs text-text-muted">
+            {selectedPlanItems.length} Items Selected
+          </span>
         </div>
       </div>
+
+      {/* Pre-Cleanup Free Space Projection Card */}
+      {primaryVol && (
+        <div className="p-5 rounded-card bg-surface border border-accent/30 flex flex-wrap items-center justify-between gap-4 text-xs">
+          <div className="flex items-center gap-3">
+            <div className="w-9 h-9 rounded-input bg-accent/15 text-accent flex items-center justify-center shrink-0">
+              <HardDrive className="w-5 h-5" />
+            </div>
+            <div>
+              <div className="font-bold text-text text-sm">
+                Projected Free Space Estimate ({primaryVol.mount_point})
+              </div>
+              <div className="text-text-muted">
+                Selected: <strong>{formatBytes(totalLogicalBytes)}</strong>
+              </div>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-3 font-mono text-sm">
+            <div className="text-right">
+              <span className="text-[10px] font-sans text-text-muted block uppercase">
+                Current Free
+              </span>
+              <span className="font-semibold text-text">{formatBytes(currentFree)}</span>
+            </div>
+            <ArrowRight className="w-4 h-4 text-accent" />
+            <div className="text-right">
+              <span className="text-[10px] font-sans text-success block uppercase font-bold">
+                After Emptying Trash
+              </span>
+              <span className="font-bold text-success">~{formatBytes(projectedFree)}</span>
+            </div>
+          </div>
+        </div>
+      )}
 
       {error && (
         <div className="p-4 rounded-card bg-danger/10 border border-danger/30 text-danger text-xs">
@@ -86,10 +141,10 @@ export const ReviewPlanPage: React.FC = () => {
       <div className="p-4 rounded-card bg-warning/10 border border-warning/20 text-xs text-text space-y-2">
         <div className="flex items-center gap-2 font-semibold text-warning">
           <AlertTriangle className="w-4 h-4 shrink-0" />
-          <span>Honest Space Accounting Notice (SB-08)</span>
+          <span>Safe OS Trash Guarantee</span>
         </div>
         <p className="text-text-muted">
-          Items will be safely moved to your operating system's <strong>Trash / Recycle Bin</strong>. Disk capacity will only be physically freed after the Trash is emptied. Files remain fully recoverable until that time.
+          Items will be safely moved to your operating system's <strong>Trash</strong> (using same-drive `.Trash` or cross-drive safe copy). Files remain 100% recoverable until you empty the Trash.
         </p>
       </div>
 
@@ -125,21 +180,24 @@ export const ReviewPlanPage: React.FC = () => {
       {/* Confirmation Actions */}
       <div className="flex items-center justify-between pt-4 border-t border-border">
         <button
+          type="button"
           onClick={() => setActiveView('recommendations')}
-          className="flex items-center gap-1.5 px-4 py-2 rounded-input border border-border hover:bg-surface-raised text-xs font-medium text-text transition-colors"
+          className="flex items-center gap-1.5 px-4 py-2 rounded-input border border-border hover:bg-surface-raised text-xs font-medium text-text transition-colors cursor-pointer"
         >
           <ArrowLeft className="w-4 h-4" />
-          <span>Back to Recommendations</span>
+          <span>Back to Clean Up Hub</span>
         </button>
 
         <div className="flex items-center gap-3">
           <button
+            type="button"
             onClick={clearPlanItems}
-            className="px-4 py-2 rounded-input text-xs text-text-muted hover:text-danger transition-colors font-medium"
+            className="px-4 py-2 rounded-input text-xs text-text-muted hover:text-danger transition-colors font-medium cursor-pointer"
           >
             Clear Selection
           </button>
           <button
+            type="button"
             onClick={() => setShowDangerModal(true)}
             disabled={isExecuting}
             className="flex items-center gap-2 px-6 py-2.5 rounded-input bg-danger text-white text-xs font-semibold shadow hover:opacity-95 transition-opacity disabled:opacity-50 cursor-pointer"

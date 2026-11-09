@@ -1,7 +1,7 @@
 use crate::trash::TrashProvider;
 use crate::volumes::VolumeProvider;
 use serde::{Deserialize, Serialize};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -14,10 +14,18 @@ pub struct ToolExecutionResult {
     pub bytes_freed: u64,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AllowlistedActionSpec {
+    pub action_id: String,
+    pub label: String,
+    pub command_display: String,
+    pub requires_root: bool,
+}
+
 pub struct ToolRunner;
 
 impl ToolRunner {
-    fn home_dir() -> PathBuf {
+    pub fn home_dir() -> PathBuf {
         std::env::var("HOME")
             .or_else(|_| std::env::var("USERPROFILE"))
             .map(PathBuf::from)
@@ -31,67 +39,179 @@ impl ToolRunner {
             .sum()
     }
 
+    /// Single shared source of truth for allow-listed cleanup commands.
+    pub fn list_allowlisted_actions() -> Vec<AllowlistedActionSpec> {
+        vec![
+            AllowlistedActionSpec {
+                action_id: "gradle-cache-clean".into(),
+                label: "Clean Gradle Caches".into(),
+                command_display: "rm -rf ~/.gradle/caches/".into(),
+                requires_root: false,
+            },
+            AllowlistedActionSpec {
+                action_id: "user-cache-clean".into(),
+                label: "Clean App Caches".into(),
+                command_display: "rm -rf ~/.cache/{google-chrome,mozilla,chromium,pip,npm,yarn,thumbnails,go-build,mesa_shader_cache}".into(),
+                requires_root: false,
+            },
+            AllowlistedActionSpec {
+                action_id: "flatpak-unused".into(),
+                label: "Remove Unused Flatpak Runtimes".into(),
+                command_display: "flatpak uninstall --unused -y".into(),
+                requires_root: false,
+            },
+            AllowlistedActionSpec {
+                action_id: "flatpak-repair".into(),
+                label: "Repair User Flatpak".into(),
+                command_display: "flatpak repair --user".into(),
+                requires_root: false,
+            },
+            AllowlistedActionSpec {
+                action_id: "cargo-cache-clean".into(),
+                label: "Clean Cargo Cache".into(),
+                command_display: "rm -rf ~/.cargo/registry/cache/* ~/.cargo/git/db/*".into(),
+                requires_root: false,
+            },
+            AllowlistedActionSpec {
+                action_id: "npm-cache-clean".into(),
+                label: "Clean npm Cache".into(),
+                command_display: "npm cache clean --force".into(),
+                requires_root: false,
+            },
+            AllowlistedActionSpec {
+                action_id: "pnpm-store-prune".into(),
+                label: "Prune pnpm Store".into(),
+                command_display: "pnpm store prune".into(),
+                requires_root: false,
+            },
+            AllowlistedActionSpec {
+                action_id: "pub-cache-clean".into(),
+                label: "Clean Dart/Pub Cache".into(),
+                command_display: "rm -rf ~/.pub-cache ~/.dartServer".into(),
+                requires_root: false,
+            },
+            AllowlistedActionSpec {
+                action_id: "android-avd-clean".into(),
+                label: "Clean Android Build/AVD Cache".into(),
+                command_display: "rm -rf ~/.android/cache ~/.android/build-cache".into(),
+                requires_root: false,
+            },
+            AllowlistedActionSpec {
+                action_id: "docker-prune".into(),
+                label: "Prune Unused Docker Data".into(),
+                command_display: "docker system prune -f".into(),
+                requires_root: false,
+            },
+            AllowlistedActionSpec {
+                action_id: "empty-trash".into(),
+                label: "Empty Trash Now".into(),
+                command_display: "rm -rf ~/.local/share/Trash/{files,info}/*".into(),
+                requires_root: false,
+            },
+            AllowlistedActionSpec {
+                action_id: "pacman-clean".into(),
+                label: "Clean Pacman Cache (Admin)".into(),
+                command_display: "pkexec pacman -Sc --noconfirm".into(),
+                requires_root: true,
+            },
+            AllowlistedActionSpec {
+                action_id: "apt-clean".into(),
+                label: "Clean APT Cache (Admin)".into(),
+                command_display: "pkexec apt-get clean".into(),
+                requires_root: true,
+            },
+            AllowlistedActionSpec {
+                action_id: "dnf-clean".into(),
+                label: "Clean DNF Cache (Admin)".into(),
+                command_display: "pkexec dnf clean packages".into(),
+                requires_root: true,
+            },
+            AllowlistedActionSpec {
+                action_id: "journal-vacuum".into(),
+                label: "Vacuum Systemd Logs (Admin)".into(),
+                command_display: "pkexec journalctl --vacuum-time=2weeks".into(),
+                requires_root: true,
+            },
+        ]
+    }
+
+    /// Sends a desktop notification using `notify-send` if available.
+    pub fn send_desktop_notification(title: &str, body: &str) -> bool {
+        Command::new("notify-send")
+            .args(["--app-name=Cleora", title, body])
+            .status()
+            .map(|s| s.success())
+            .unwrap_or(false)
+    }
+
     /// Runs a strictly allow-listed cleanup action. Never accepts arbitrary shell commands.
+    /// Measures the target directory before and after execution for accurate reclaimed byte reporting.
     pub fn execute_allowlisted_action(action_id: &str) -> Result<ToolExecutionResult, String> {
-        let before_free = Self::total_free_space();
         let home = Self::home_dir();
 
         match action_id {
-            "pacman-clean" => Self::run_command(
+            "pacman-clean" => Self::run_command_with_target_dir(
                 action_id,
                 "pkexec pacman -Sc --noconfirm",
                 "pkexec",
                 &["pacman", "-Sc", "--noconfirm"],
-                before_free,
+                Some(Path::new("/var/cache/pacman")),
             ),
-            "apt-clean" => Self::run_command(
+            "apt-clean" => Self::run_command_with_target_dir(
                 action_id,
                 "pkexec apt-get clean",
                 "pkexec",
                 &["apt-get", "clean"],
-                before_free,
+                Some(Path::new("/var/cache/apt/archives")),
             ),
-            "dnf-clean" => Self::run_command(
+            "dnf-clean" => Self::run_command_with_target_dir(
                 action_id,
                 "pkexec dnf clean packages",
                 "pkexec",
                 &["dnf", "clean", "packages"],
-                before_free,
+                Some(Path::new("/var/cache/dnf")),
             ),
-            "flatpak-unused" => Self::run_command(
+            "flatpak-unused" => Self::run_command_with_target_dir(
                 action_id,
                 "flatpak uninstall --unused -y",
                 "flatpak",
                 &["uninstall", "--unused", "-y"],
-                before_free,
+                Some(Path::new("/var/lib/flatpak")),
             ),
-            "flatpak-repair" => Self::run_command(
+            "flatpak-repair" => Self::run_command_with_target_dir(
                 action_id,
                 "flatpak repair --user",
                 "flatpak",
                 &["repair", "--user"],
-                before_free,
+                Some(&home.join(".local/share/flatpak")),
             ),
-            "journal-vacuum" => Self::run_command(
+            "journal-vacuum" => Self::run_command_with_target_dir(
                 action_id,
                 "pkexec journalctl --vacuum-time=2weeks",
                 "pkexec",
                 &["journalctl", "--vacuum-time=2weeks"],
-                before_free,
+                Some(Path::new("/var/log/journal")),
             ),
-            "npm-cache-clean" => Self::run_command(
+            "npm-cache-clean" => Self::run_command_with_target_dir(
                 action_id,
                 "npm cache clean --force",
                 "npm",
                 &["cache", "clean", "--force"],
-                before_free,
+                Some(&home.join(".npm")),
             ),
-            "pnpm-store-prune" => Self::run_command(
+            "pnpm-store-prune" => Self::run_command_with_target_dir(
                 action_id,
                 "pnpm store prune",
                 "pnpm",
                 &["store", "prune"],
-                before_free,
+                Some(&home.join(".local/share/pnpm/store")),
+            ),
+            "docker-prune" => Self::run_command_with_target_dir(
+                action_id,
+                "docker system prune -f",
+                "docker",
+                &["system", "prune", "-f"],
+                None,
             ),
             "gradle-cache-clean" => {
                 let caches = home.join(".gradle/caches");
@@ -119,6 +239,15 @@ impl ToolRunner {
                     &[pub_cache, dart_srv],
                 )
             }
+            "android-avd-clean" => {
+                let android_cache = home.join(".android/cache");
+                let android_build_cache = home.join(".android/build-cache");
+                Self::move_dirs_to_trash(
+                    action_id,
+                    "Move ~/.android/cache & build-cache to OS Trash",
+                    &[android_cache, android_build_cache],
+                )
+            }
             "user-cache-clean" => {
                 let cache_base = home.join(".cache");
                 let safe_subfolders = [
@@ -144,8 +273,10 @@ impl ToolRunner {
                 )
             }
             "empty-trash" => {
-                let trash_files = home.join(".local/share/Trash/files");
-                let trash_info = home.join(".local/share/Trash/info");
+                let trash_root = home.join(".local/share/Trash");
+                let before_trash_bytes = Self::estimate_dir_bytes(&trash_root);
+                let trash_files = trash_root.join("files");
+                let trash_info = trash_root.join("info");
                 let mut removed_count = 0usize;
                 for dir in [&trash_files, &trash_info] {
                     if let Ok(entries) = std::fs::read_dir(dir) {
@@ -162,14 +293,14 @@ impl ToolRunner {
                         }
                     }
                 }
-                let after_free = Self::total_free_space();
+                let after_trash_bytes = Self::estimate_dir_bytes(&trash_root);
                 Ok(ToolExecutionResult {
                     action_id: action_id.to_string(),
                     command_display: "Empty ~/.local/share/Trash".to_string(),
                     succeeded: true,
                     stdout: format!("Emptied {removed_count} entries from OS Trash."),
                     stderr: String::new(),
-                    bytes_freed: after_free.saturating_sub(before_free),
+                    bytes_freed: before_trash_bytes.saturating_sub(after_trash_bytes),
                 })
             }
             _ => Err(format!(
@@ -178,29 +309,48 @@ impl ToolRunner {
         }
     }
 
-    fn run_command(
+    fn run_command_with_target_dir(
         action_id: &str,
         display: &str,
         program: &str,
         args: &[&str],
-        before_free: u64,
+        target_dir: Option<&Path>,
     ) -> Result<ToolExecutionResult, String> {
+        let dir_before = target_dir
+            .filter(|p| p.exists())
+            .map(Self::estimate_dir_bytes);
+        let vol_before = Self::total_free_space();
+
         let output = Command::new(program)
             .args(args)
             .output()
             .map_err(|e| format!("Failed to start '{program}': {e}"))?;
 
-        let after_free = Self::total_free_space();
+        let succeeded = output.status.success();
+        let bytes_freed = if !succeeded {
+            0
+        } else if let (Some(before), Some(dir)) = (dir_before, target_dir) {
+            let after = if dir.exists() {
+                Self::estimate_dir_bytes(dir)
+            } else {
+                0
+            };
+            before.saturating_sub(after)
+        } else {
+            let vol_after = Self::total_free_space();
+            vol_after.saturating_sub(vol_before)
+        };
+
         let stdout = String::from_utf8_lossy(&output.stdout).to_string();
         let stderr = String::from_utf8_lossy(&output.stderr).to_string();
 
         Ok(ToolExecutionResult {
             action_id: action_id.to_string(),
             command_display: display.to_string(),
-            succeeded: output.status.success(),
+            succeeded,
             stdout,
             stderr,
-            bytes_freed: after_free.saturating_sub(before_free),
+            bytes_freed,
         })
     }
 
@@ -246,7 +396,7 @@ impl ToolRunner {
         })
     }
 
-    fn estimate_dir_bytes(path: & std::path::Path) -> u64 {
+    pub fn estimate_dir_bytes(path: &Path) -> u64 {
         if path.is_file() {
             return path.metadata().map(|m| m.len()).unwrap_or(0);
         }
@@ -277,5 +427,11 @@ mod tests {
         assert!(res.is_err());
         assert!(res.unwrap_err().contains("not in the Cleora safe allow-list"));
     }
-}
 
+    #[test]
+    fn test_list_allowlisted_actions_contains_core_tools() {
+        let list = ToolRunner::list_allowlisted_actions();
+        assert!(list.iter().any(|a| a.action_id == "gradle-cache-clean" && !a.requires_root));
+        assert!(list.iter().any(|a| a.action_id == "pacman-clean" && a.requires_root));
+    }
+}

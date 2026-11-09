@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useAppStore } from '../stores/appStore';
 import {
   apiStartScan,
@@ -6,11 +6,14 @@ import {
   apiListSuggestions,
   apiListDuplicates,
   apiGetSystemAudit,
+  apiGetSystemOverview,
 } from '../lib/ipc/commands';
 import { Folder, FolderSearch, Play, ShieldAlert, Cpu, Sparkles } from 'lucide-react';
 
 export const AnalyzePage: React.FC = () => {
   const {
+    homeDir,
+    setHomeDir,
     selectedScanPath,
     setSelectedScanPath,
     setActiveView,
@@ -19,10 +22,36 @@ export const AnalyzePage: React.FC = () => {
     setSuggestions,
     setDuplicates,
     setAuditReport,
+    volumes,
   } = useAppStore();
 
   const [scanMode, setScanMode] = useState<'quick' | 'deep' | 'custom'>('deep');
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!homeDir) {
+      apiGetSystemOverview()
+        .then((ov) => {
+          if (ov.home_dir) {
+            setHomeDir(ov.home_dir);
+            if (!selectedScanPath) setSelectedScanPath(ov.home_dir);
+          }
+        })
+        .catch(() => {});
+    }
+  }, []);
+
+  const effectiveHome = homeDir || selectedScanPath || '~';
+  const secondaryMounts = volumes
+    .filter((v) => v.mount_point !== '/' && !v.mount_point.startsWith('/boot'))
+    .map((v) => v.mount_point);
+
+  const presets = [
+    effectiveHome,
+    `${effectiveHome}/Desktop`,
+    `${effectiveHome}/Downloads`,
+    ...secondaryMounts,
+  ].filter(Boolean);
 
   const handleStartScan = async () => {
     setError(null);
@@ -40,11 +69,10 @@ export const AnalyzePage: React.FC = () => {
       const result = await apiStartScan(selectedScanPath, scanMode);
       setScanResult(result);
 
-      // Immediately refresh suggestions, duplicates, and system audit after scan completes
       const [sugs, dups, audit] = await Promise.all([
         apiListSuggestions(),
         apiListDuplicates(),
-        apiGetSystemAudit(selectedScanPath),
+        apiGetSystemAudit(selectedScanPath, true),
       ]);
       setSuggestions(sugs);
       setDuplicates(dups);
@@ -85,7 +113,7 @@ export const AnalyzePage: React.FC = () => {
               value={selectedScanPath}
               onChange={(e) => setSelectedScanPath(e.target.value)}
               className="w-full bg-surface-raised border border-border rounded-input pl-9 pr-3 py-2 text-xs text-text font-mono focus:outline-none focus:ring-1 focus:ring-accent"
-              placeholder="/home/username or /mnt/hdd/Projects"
+              placeholder={effectiveHome}
             />
           </div>
           <button
@@ -101,25 +129,23 @@ export const AnalyzePage: React.FC = () => {
           </button>
         </div>
 
-        {/* Quick Preset Chips */}
+        {/* Dynamic Preset Chips */}
         <div className="flex items-center gap-2 flex-wrap pt-1">
           <span className="text-[11px] text-text-muted">Quick presets:</span>
-          {['/home/awab', '/mnt/hdd/Projects', '/home/awab/Desktop', '/home/awab/Downloads'].map(
-            (preset) => (
-              <button
-                key={preset}
-                type="button"
-                onClick={() => setSelectedScanPath(preset)}
-                className={`px-2.5 py-1 rounded-full text-[11px] font-mono border transition-colors cursor-pointer ${
-                  selectedScanPath === preset
-                    ? 'bg-accent/15 border-accent text-accent font-semibold'
-                    : 'bg-surface-raised border-border text-text-muted hover:text-text'
-                }`}
-              >
-                {preset}
-              </button>
-            )
-          )}
+          {presets.map((preset) => (
+            <button
+              key={preset}
+              type="button"
+              onClick={() => setSelectedScanPath(preset)}
+              className={`px-2.5 py-1 rounded-full text-[11px] font-mono border transition-colors cursor-pointer ${
+                selectedScanPath === preset
+                  ? 'bg-accent/15 border-accent text-accent font-semibold'
+                  : 'bg-surface-raised border-border text-text-muted hover:text-text'
+              }`}
+            >
+              {preset}
+            </button>
+          ))}
         </div>
 
         <p className="text-[11px] text-text-muted">

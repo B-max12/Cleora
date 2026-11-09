@@ -1,20 +1,164 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { useAppStore } from '../stores/appStore';
-import { ShieldCheck, Moon, Sun, Lock } from 'lucide-react';
+import {
+  apiGetScheduleSettings,
+  apiSetScheduleSettings,
+  apiRunScheduledCleanupNow,
+} from '../lib/ipc/commands';
+import { formatBytes } from '../lib/format/bytes';
+import type { ScheduleSettings } from '../lib/ipc/types';
+import {
+  ShieldCheck,
+  Moon,
+  Sun,
+  Lock,
+  CalendarClock,
+  Sparkles,
+  Loader2,
+  BellRing,
+} from 'lucide-react';
 
 export const SettingsPage: React.FC = () => {
   const { theme, toggleTheme } = useAppStore();
+  const [schedule, setSchedule] = useState<ScheduleSettings>({
+    enabled: false,
+    frequency_days: 7,
+    last_reclaimed_bytes: 0,
+  });
+  const [runningSchedule, setRunningSchedule] = useState(false);
+
+  useEffect(() => {
+    apiGetScheduleSettings().then(setSchedule).catch(() => {});
+  }, []);
+
+  const handleToggleSchedule = async () => {
+    const updated = await apiSetScheduleSettings(
+      !schedule.enabled,
+      schedule.frequency_days
+    );
+    setSchedule(updated);
+  };
+
+  const handleFrequencyChange = async (days: number) => {
+    const updated = await apiSetScheduleSettings(schedule.enabled, days);
+    setSchedule(updated);
+  };
+
+  const handleRunNow = async () => {
+    setRunningSchedule(true);
+    try {
+      const updated = await apiRunScheduledCleanupNow();
+      setSchedule(updated);
+    } finally {
+      setRunningSchedule(false);
+    }
+  };
 
   return (
     <div className="p-8 max-w-4xl mx-auto space-y-8 select-none">
       <div>
-        <h1 className="text-2xl font-bold tracking-tight text-text">Settings & Safety Defaults</h1>
+        <h1 className="text-2xl font-bold tracking-tight text-text">
+          Settings & Scheduled Cleanup
+        </h1>
         <p className="text-sm text-text-muted mt-1">
-          Configure scanning boundaries, privacy, and operating system recovery options.
+          Configure automatic safe cache maintenance, low-disk alerts, theme, and OS Trash safeguards.
         </p>
       </div>
 
       <div className="space-y-6">
+        {/* Scheduled Weekly Cleanup */}
+        <div className="p-6 rounded-card bg-surface border border-border space-y-4">
+          <div className="flex items-start justify-between gap-4">
+            <div className="flex items-start gap-3">
+              <div className="w-9 h-9 rounded-input bg-accent/15 text-accent flex items-center justify-center shrink-0">
+                <CalendarClock className="w-5 h-5" />
+              </div>
+              <div>
+                <h3 className="text-sm font-bold text-text">
+                  Scheduled Safe Cache Cleanup
+                </h3>
+                <p className="text-xs text-text-muted mt-0.5">
+                  Automatically moves safe user caches (`~/.cache`, `~/.gradle/caches`, `~/.cargo/registry/cache`, `~/.npm`) to OS Trash on your chosen schedule.
+                </p>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={handleToggleSchedule}
+              className={`px-3.5 py-1.5 rounded-full text-xs font-semibold border transition-colors cursor-pointer ${
+                schedule.enabled
+                  ? 'bg-success/15 text-success border-success/30'
+                  : 'bg-surface-raised text-text-muted border-border'
+              }`}
+            >
+              {schedule.enabled ? 'Enabled' : 'Disabled'}
+            </button>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-4 pt-3 border-t border-border text-xs">
+            <div className="flex items-center gap-2">
+              <span className="text-text-muted">Frequency:</span>
+              {[7, 14, 30].map((d) => (
+                <button
+                  key={d}
+                  type="button"
+                  onClick={() => handleFrequencyChange(d)}
+                  className={`px-2.5 py-1 rounded border cursor-pointer ${
+                    schedule.frequency_days === d
+                      ? 'bg-accent/15 border-accent text-accent font-semibold'
+                      : 'bg-surface-raised border-border text-text-muted'
+                  }`}
+                >
+                  Every {d} days
+                </button>
+              ))}
+            </div>
+
+            <div className="flex items-center gap-3">
+              {schedule.last_run_at && (
+                <span className="text-[11px] text-text-muted">
+                  Last run: {new Date(schedule.last_run_at).toLocaleDateString()} (
+                  {formatBytes(schedule.last_reclaimed_bytes)})
+                </span>
+              )}
+              <button
+                type="button"
+                disabled={runningSchedule}
+                onClick={handleRunNow}
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-input bg-accent text-accent-contrast font-semibold text-xs hover:opacity-90 disabled:opacity-50 cursor-pointer"
+              >
+                {runningSchedule ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <Sparkles className="w-3.5 h-3.5" />
+                )}
+                <span>Run Scheduled Cleanup Now</span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        {/* Low Disk Space Notifications */}
+        <div className="p-6 rounded-card bg-surface border border-border flex items-center justify-between">
+          <div className="flex items-center gap-3">
+            <div className="w-9 h-9 rounded-input bg-warning/15 text-warning flex items-center justify-center shrink-0">
+              <BellRing className="w-5 h-5" />
+            </div>
+            <div>
+              <div className="text-xs font-semibold text-text">
+                Low Disk Space Desktop Warning (&lt; 10% Free)
+              </div>
+              <div className="text-[11px] text-text-muted">
+                Alerts you via top bar badge and desktop notification (`notify-send`) when `/` drops below 10% free space.
+              </div>
+            </div>
+          </div>
+          <span className="text-xs font-semibold text-success bg-success/10 px-2.5 py-1 rounded-full border border-success/20">
+            Active
+          </span>
+        </div>
+
         {/* Appearance */}
         <div className="p-6 rounded-card bg-surface border border-border space-y-4">
           <h3 className="text-sm font-bold text-text">Appearance & Theme</h3>
@@ -26,10 +170,15 @@ export const SettingsPage: React.FC = () => {
               </div>
             </div>
             <button
+              type="button"
               onClick={toggleTheme}
-              className="flex items-center gap-2 px-3 py-1.5 rounded-input bg-surface-raised border border-border text-xs font-medium text-text hover:bg-border"
+              className="flex items-center gap-2 px-3 py-1.5 rounded-input bg-surface-raised border border-border text-xs font-medium text-text hover:bg-border cursor-pointer"
             >
-              {theme === 'dark' ? <Moon className="w-4 h-4 text-accent" /> : <Sun className="w-4 h-4 text-accent" />}
+              {theme === 'dark' ? (
+                <Moon className="w-4 h-4 text-accent" />
+              ) : (
+                <Sun className="w-4 h-4 text-accent" />
+              )}
               <span className="capitalize">{theme} Mode</span>
             </button>
           </div>
@@ -42,7 +191,7 @@ export const SettingsPage: React.FC = () => {
             <div>
               <div className="text-xs font-semibold text-text">Default Cleanup Destination</div>
               <div className="text-[11px] text-text-muted">
-                Move items to native OS Trash / Recycle Bin (recoverable)
+                Move items to native OS Trash / Recycle Bin (recoverable, cross-mount safe)
               </div>
             </div>
             <span className="text-xs font-semibold text-success bg-success/10 px-2.5 py-1 rounded-full border border-success/20">
@@ -52,14 +201,16 @@ export const SettingsPage: React.FC = () => {
 
           <div className="flex items-center justify-between pt-3 border-t border-border">
             <div>
-              <div className="text-xs font-semibold text-text">Irreversible Permanent Deletion</div>
+              <div className="text-xs font-semibold text-text">
+                Irreversible Permanent Deletion
+              </div>
               <div className="text-[11px] text-text-muted">
                 Permanently unlinks files without moving to Trash
               </div>
             </div>
             <span className="text-xs font-semibold text-text-muted bg-surface-raised px-2.5 py-1 rounded-full border border-border flex items-center gap-1.5">
               <Lock className="w-3.5 h-3.5" />
-              Locked (Disabled in v1.0)
+              Locked for Safety
             </span>
           </div>
         </div>

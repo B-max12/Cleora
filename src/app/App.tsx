@@ -12,11 +12,9 @@ import { ExplorerPage } from '../pages/Explorer';
 import { RecommendationsPage } from '../pages/Recommendations';
 import { DuplicatesPage } from '../pages/Duplicates';
 import { DeveloperPage } from '../pages/Developer';
-import { ApplicationsPage } from '../pages/Applications';
 import { ReviewPlanPage } from '../pages/ReviewPlan';
 import { ActionProgressPage } from '../pages/ActionProgress';
 import { RecoveryPage } from '../pages/Recovery';
-import { HistoryPage } from '../pages/History';
 import { SettingsPage } from '../pages/Settings';
 import { HelpPage } from '../pages/Help';
 
@@ -48,16 +46,14 @@ export const App: React.FC = () => {
         return <DuplicatesPage />;
       case 'developer':
         return <DeveloperPage />;
-      case 'applications':
-        return <ApplicationsPage />;
       case 'review_plan':
         return <ReviewPlanPage />;
       case 'action_progress':
         return <ActionProgressPage />;
       case 'recovery':
-        return <RecoveryPage />;
       case 'history':
-        return <HistoryPage />;
+      case 'applications':
+        return <RecoveryPage />;
       case 'settings':
         return <SettingsPage />;
       case 'help':
@@ -69,4 +65,3 @@ export const App: React.FC = () => {
 
   return <Shell>{renderCurrentView()}</Shell>;
 };
-

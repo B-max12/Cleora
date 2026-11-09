@@ -17,6 +17,8 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             get_system_overview,
             list_volumes,
+            list_allowlisted_actions,
+            check_low_disk_space,
             get_system_audit,
             start_scan,
             cancel_scan,
@@ -26,6 +28,10 @@ pub fn run() {
             execute_cleanup_plan,
             run_tool_action,
             move_folder_to_drive,
+            undo_move_folder,
+            get_schedule_settings,
+            set_schedule_settings,
+            run_scheduled_cleanup_now,
             restore_item,
             list_software,
             open_uninstaller,
@@ -36,4 +42,3 @@ pub fn run() {
         .run(tauri::generate_context!())
         .expect("error while running cleora application");
 }
-

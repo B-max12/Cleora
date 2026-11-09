@@ -2,6 +2,7 @@ use crate::scan::walker::ScannedEntry;
 use cleora_policy::{GitGuard, GitWorktreeStatus, ProtectedPathEngine, RiskLevel, RuleEngine};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
+use std::time::SystemTime;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Suggestion {
@@ -14,6 +15,8 @@ pub struct Suggestion {
     pub explanation: String,
     pub rebuild_hint: String,
     pub evidence: Vec<String>,
+    pub days_inactive: u64,
+    pub is_stale: bool,
 }
 
 pub struct Classifier {
@@ -31,6 +34,32 @@ impl Classifier {
         Self {
             rule_engine: RuleEngine::new(),
         }
+    }
+
+    fn compute_days_inactive(path: &Path) -> u64 {
+        let now = SystemTime::now();
+        let target_mtime = path
+            .metadata()
+            .and_then(|m| m.modified())
+            .ok();
+        let parent_mtime = path
+            .parent()
+            .and_then(|p| p.metadata().ok())
+            .and_then(|m| m.modified().ok());
+
+        let newest = match (target_mtime, parent_mtime) {
+            (Some(a), Some(b)) => Some(a.max(b)),
+            (Some(a), None) => Some(a),
+            (None, Some(b)) => Some(b),
+            (None, None) => None,
+        };
+
+        if let Some(mtime) = newest
+            && let Ok(elapsed) = now.duration_since(mtime)
+        {
+            return elapsed.as_secs() / 86_400;
+        }
+        0
     }
 
     pub fn classify_path(&self, path: &Path, size_bytes: u64) -> Option<Suggestion> {
@@ -67,6 +96,12 @@ impl Classifier {
                 .and_then(|n| n.to_str())
                 .unwrap_or("project");
 
+            let days_inactive = Self::compute_days_inactive(path);
+            let is_stale = days_inactive >= 90;
+            if is_stale {
+                evidence.push(format!("Untouched for {days_inactive} days (stale project cache)"));
+            }
+
             return Some(Suggestion {
                 id: uuid::Uuid::new_v4().to_string(),
                 title: format!("{} ({})", rule.name, project_name),
@@ -80,6 +115,8 @@ impl Classifier {
                 ),
                 rebuild_hint: rule.rebuild_hint.clone(),
                 evidence,
+                days_inactive,
+                is_stale,
             });
         }
 

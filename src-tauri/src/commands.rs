@@ -1,4 +1,4 @@
-use crate::state::AppState;
+use crate::state::{AppState, ScheduleSettings};
 use cleora_core::catalog::{SpaceHogAdvisor, SystemAuditReport};
 use cleora_core::classification::{Classifier, Suggestion};
 use cleora_core::cleanup::{CleanupExecutionSummary, CleanupExecutor};
@@ -8,12 +8,13 @@ use cleora_core::planning::{CleanupPlan, PlanBuilder, PlanItem};
 use cleora_core::recovery::RecoveryManager;
 use cleora_core::scan::{ScanProgress, ScanResult, Scanner};
 use cleora_platform::{
-    InstalledSoftware, SoftwareInventoryProvider, ToolExecutionResult, ToolRunner, VolumeInfo,
-    VolumeProvider,
+    AllowlistedActionSpec, InstalledSoftware, SoftwareInventoryProvider, ToolExecutionResult,
+    ToolRunner, VolumeInfo, VolumeProvider,
 };
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering;
+use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter, State};
 use tauri_plugin_dialog::DialogExt;
 
@@ -22,17 +23,29 @@ pub struct SystemOverview {
     pub app_name: String,
     pub app_version: String,
     pub os_name: String,
+    pub home_dir: String,
     pub volumes_count: usize,
     pub db_status: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct LowDiskAlert {
+    pub has_low_disk: bool,
+    pub mount_point: String,
+    pub available_bytes: u64,
+    pub capacity_bytes: u64,
+    pub free_percent: u8,
 }
 
 #[tauri::command]
 pub fn get_system_overview(_state: State<'_, AppState>) -> SystemOverview {
     let volumes = VolumeProvider::list_volumes();
+    let home_dir = SpaceHogAdvisor::home_dir().to_string_lossy().to_string();
     SystemOverview {
         app_name: "Cleora".into(),
         app_version: "0.2.0".into(),
         os_name: std::env::consts::OS.to_string(),
+        home_dir,
         volumes_count: volumes.len(),
         db_status: "online".into(),
     }
@@ -44,10 +57,65 @@ pub fn list_volumes() -> Vec<VolumeInfo> {
 }
 
 #[tauri::command]
+pub fn list_allowlisted_actions() -> Vec<AllowlistedActionSpec> {
+    ToolRunner::list_allowlisted_actions()
+}
+
+#[tauri::command]
+pub fn check_low_disk_space(state: State<'_, AppState>) -> LowDiskAlert {
+    let volumes = VolumeProvider::list_volumes();
+    for vol in volumes {
+        if vol.capacity_bytes == 0 || vol.is_network {
+            continue;
+        }
+        let free_pct = ((vol.available_bytes as f64 / vol.capacity_bytes as f64) * 100.0)
+            .round() as u8;
+        if free_pct <= 10 {
+            if !state.low_disk_notified.swap(true, Ordering::Relaxed) {
+                let gb = (vol.available_bytes as f64) / 1_073_741_824.0;
+                let _ = ToolRunner::send_desktop_notification(
+                    "Cleora: Low Disk Space Warning",
+                    &format!(
+                        "Drive {} has only {:.1} GB ({free_pct}%) free space remaining.",
+                        vol.mount_point, gb
+                    ),
+                );
+            }
+            return LowDiskAlert {
+                has_low_disk: true,
+                mount_point: vol.mount_point,
+                available_bytes: vol.available_bytes,
+                capacity_bytes: vol.capacity_bytes,
+                free_percent: free_pct,
+            };
+        }
+    }
+    LowDiskAlert {
+        has_low_disk: false,
+        mount_point: String::new(),
+        available_bytes: 0,
+        capacity_bytes: 0,
+        free_percent: 100,
+    }
+}
+
+#[tauri::command]
 pub async fn get_system_audit(
     extra_path: Option<String>,
+    force_refresh: Option<bool>,
     state: State<'_, AppState>,
 ) -> Result<SystemAuditReport, String> {
+    let force = force_refresh.unwrap_or(false);
+    if !force
+        && let Some((cached_at, cached_extra, report)) =
+            state.latest_audit.lock().unwrap().as_ref()
+        && cached_at.elapsed() < Duration::from_secs(180)
+        && *cached_extra == extra_path
+    {
+        return Ok(report.clone());
+    }
+
+    let extra_clone = extra_path.clone();
     let extra = extra_path.map(PathBuf::from);
     let report = tokio::task::spawn_blocking(move || {
         SpaceHogAdvisor::analyze_system(extra.as_deref())
@@ -55,7 +123,7 @@ pub async fn get_system_audit(
     .await
     .map_err(|e| e.to_string())?;
 
-    *state.latest_audit.lock().unwrap() = Some(report.clone());
+    *state.latest_audit.lock().unwrap() = Some((Instant::now(), extra_clone, report.clone()));
     Ok(report)
 }
 
@@ -80,16 +148,19 @@ pub async fn start_scan(
     let app_handle = app.clone();
     let scan_id_cloned = scan_id.clone();
 
-    // Run scan in background blocking thread
     let mut result = tokio::task::spawn_blocking(move || {
-        Scanner::scan_directory(&scan_id_cloned, &target_path, cancel_token, |prog: ScanProgress| {
-            let _ = app_handle.emit("scan:progress", prog);
-        })
+        Scanner::scan_directory(
+            &scan_id_cloned,
+            &target_path,
+            cancel_token,
+            |prog: ScanProgress| {
+                let _ = app_handle.emit("scan:progress", prog);
+            },
+        )
     })
     .await
     .map_err(|e| e.to_string())?;
 
-    // Sort entries by size descending so largest folders & files appear first
     result
         .entries
         .sort_by_key(|a| std::cmp::Reverse(a.size_bytes));
@@ -104,11 +175,9 @@ pub async fn start_scan(
         result.error_count as i64,
     );
 
-    // Classify suggestions (deduplicating nested node_modules and dropping 0-byte items)
     let classifier = Classifier::new();
     let suggestions = classifier.classify_entries(&result.entries);
 
-    // Collect eligible user files for duplicate detection (min 100 KB, excluding .git/node_modules/caches)
     let candidate_file_paths: Vec<PathBuf> = result
         .entries
         .iter()
@@ -122,7 +191,6 @@ pub async fn start_scan(
     .await
     .map_err(|e| e.to_string())?;
 
-    // Store in state
     *state.latest_scan.lock().unwrap() = Some(result.clone());
     *state.latest_suggestions.lock().unwrap() = suggestions;
     *state.latest_duplicates.lock().unwrap() = duplicates;
@@ -173,7 +241,6 @@ pub fn execute_cleanup_plan(
     let total_avail_after: u64 = vols_after.iter().map(|v| v.available_bytes).sum();
     let observed_delta = total_avail_after.saturating_sub(total_avail_before) as i64;
 
-    // Record in SQLite
     let op_id = uuid::Uuid::new_v4().to_string();
     let now = chrono::Utc::now().to_rfc3339();
     let op_record = cleora_db::CleanupOperationRecord {
@@ -182,7 +249,7 @@ pub fn execute_cleanup_plan(
         kind: "trash".into(),
         state: "completed".into(),
         estimate_bytes: summary.total_bytes_affected as i64,
-        observed_delta_bytes: observed_delta,
+        observed_delta_bytes: observed_delta.max(summary.total_bytes_affected as i64),
         items_count: summary.items.len(),
     };
     let item_records: Vec<cleora_db::CleanupItemRecord> = summary
@@ -201,7 +268,9 @@ pub fn execute_cleanup_plan(
         })
         .collect();
 
-    let _ = cleora_db::ScanRepository::record_cleanup_operation(&state.db, &op_record, &item_records);
+    let _ =
+        cleora_db::ScanRepository::record_cleanup_operation(&state.db, &op_record, &item_records);
+    state.invalidate_audit_cache();
 
     Ok(summary)
 }
@@ -216,7 +285,6 @@ pub async fn run_tool_action(
         .await
         .map_err(|e| e.to_string())??;
 
-    // Record in SQLite audit log
     let op_id = uuid::Uuid::new_v4().to_string();
     let op_record = cleora_db::CleanupOperationRecord {
         id: op_id,
@@ -232,6 +300,7 @@ pub async fn run_tool_action(
         items_count: 1,
     };
     let _ = cleora_db::ScanRepository::record_cleanup_operation(&state.db, &op_record, &[]);
+    state.invalidate_audit_cache();
 
     Ok(result)
 }
@@ -259,8 +328,107 @@ pub async fn move_folder_to_drive(
         items_count: res.files_copied,
     };
     let _ = cleora_db::ScanRepository::record_cleanup_operation(&state.db, &op_record, &[]);
+    state.invalidate_audit_cache();
 
     Ok(res)
+}
+
+#[tauri::command]
+pub async fn undo_move_folder(
+    symlink_path: String,
+    state: State<'_, AppState>,
+) -> Result<MoveResult, String> {
+    let link = PathBuf::from(&symlink_path);
+    let res = tokio::task::spawn_blocking(move || DriveMover::undo_move_and_symlink(&link))
+        .await
+        .map_err(|e| e.to_string())??;
+
+    let op_id = uuid::Uuid::new_v4().to_string();
+    let op_record = cleora_db::CleanupOperationRecord {
+        id: op_id,
+        created_at: chrono::Utc::now().to_rfc3339(),
+        kind: "undo_move_to_drive".into(),
+        state: "completed".into(),
+        estimate_bytes: res.bytes_moved as i64,
+        observed_delta_bytes: res.bytes_moved as i64,
+        items_count: res.files_copied,
+    };
+    let _ = cleora_db::ScanRepository::record_cleanup_operation(&state.db, &op_record, &[]);
+    state.invalidate_audit_cache();
+
+    Ok(res)
+}
+
+#[tauri::command]
+pub fn get_schedule_settings(state: State<'_, AppState>) -> ScheduleSettings {
+    state.schedule_settings.lock().unwrap().clone()
+}
+
+#[tauri::command]
+pub fn set_schedule_settings(
+    enabled: bool,
+    frequency_days: u32,
+    state: State<'_, AppState>,
+) -> ScheduleSettings {
+    let mut guard = state.schedule_settings.lock().unwrap();
+    guard.enabled = enabled;
+    guard.frequency_days = frequency_days.max(1);
+    let updated = guard.clone();
+    state.save_schedule(&updated);
+    updated
+}
+
+#[tauri::command]
+pub async fn run_scheduled_cleanup_now(
+    state: State<'_, AppState>,
+) -> Result<ScheduleSettings, String> {
+    let safe_actions = [
+        "user-cache-clean",
+        "gradle-cache-clean",
+        "cargo-cache-clean",
+        "npm-cache-clean",
+    ];
+
+    let total_freed = tokio::task::spawn_blocking(move || {
+        let mut freed = 0u64;
+        for aid in safe_actions {
+            if let Ok(res) = ToolRunner::execute_allowlisted_action(aid) {
+                freed += res.bytes_freed;
+            }
+        }
+        freed
+    })
+    .await
+    .map_err(|e| e.to_string())?;
+
+    let now_str = chrono::Utc::now().to_rfc3339();
+    let op_id = uuid::Uuid::new_v4().to_string();
+    let op_record = cleora_db::CleanupOperationRecord {
+        id: op_id,
+        created_at: now_str.clone(),
+        kind: "scheduled_auto_clean".into(),
+        state: "completed".into(),
+        estimate_bytes: total_freed as i64,
+        observed_delta_bytes: total_freed as i64,
+        items_count: safe_actions.len(),
+    };
+    let _ = cleora_db::ScanRepository::record_cleanup_operation(&state.db, &op_record, &[]);
+
+    let updated = {
+        let mut guard = state.schedule_settings.lock().unwrap();
+        guard.last_run_at = Some(now_str);
+        guard.last_reclaimed_bytes = total_freed;
+        guard.clone()
+    };
+    state.save_schedule(&updated);
+    state.invalidate_audit_cache();
+
+    let _ = ToolRunner::send_desktop_notification(
+        "Cleora: Scheduled Cleanup Finished",
+        &format!("Safely moved {:.1} MB of user caches to Trash.", (total_freed as f64) / 1_048_576.0),
+    );
+
+    Ok(updated)
 }
 
 #[tauri::command]

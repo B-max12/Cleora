@@ -6,7 +6,6 @@ pub mod volumes;
 
 pub use inventory::{InstalledSoftware, SoftwareInventoryProvider};
 pub use reveal::reveal_in_file_manager;
-pub use runner::{ToolExecutionResult, ToolRunner};
+pub use runner::{AllowlistedActionSpec, ToolExecutionResult, ToolRunner};
 pub use trash::{TrashError, TrashProvider};
 pub use volumes::{VolumeInfo, VolumeProvider};
-

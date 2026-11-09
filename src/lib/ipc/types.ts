@@ -15,8 +15,31 @@ export interface SystemOverview {
   app_name: string;
   app_version: string;
   os_name: string;
+  home_dir: string;
   volumes_count: number;
   db_status: string;
+}
+
+export interface LowDiskAlert {
+  has_low_disk: boolean;
+  mount_point: string;
+  available_bytes: number;
+  capacity_bytes: number;
+  free_percent: number;
+}
+
+export interface ScheduleSettings {
+  enabled: boolean;
+  frequency_days: number;
+  last_run_at?: string;
+  last_reclaimed_bytes: number;
+}
+
+export interface AllowlistedActionSpec {
+  action_id: string;
+  label: string;
+  command_display: string;
+  requires_root: boolean;
 }
 
 export interface SpaceHogItem {
@@ -28,6 +51,7 @@ export interface SpaceHogItem {
   safety_badge: string;
   action_id?: string;
   action_label?: string;
+  requires_root: boolean;
   commands: string[];
   estimated_reclaim_bytes: number;
 }
@@ -43,9 +67,32 @@ export interface DriveMoveSuggestion {
   commands: string[];
 }
 
+export interface SymlinkedFolderInfo {
+  id: string;
+  title: string;
+  symlink_path: string;
+  target_path: string;
+  size_bytes: number;
+}
+
+export interface LargeUserItem {
+  path: string;
+  name: string;
+  parent_folder: string;
+  is_dir: boolean;
+  size_bytes: number;
+  days_untouched: number;
+  is_installer_or_archive: boolean;
+  badge: string;
+}
+
 export interface SystemAuditReport {
+  home_dir: string;
+  generated_at: string;
   space_hogs: SpaceHogItem[];
   move_suggestions: DriveMoveSuggestion[];
+  existing_symlinks: SymlinkedFolderInfo[];
+  desktop_downloads_items: LargeUserItem[];
   quick_win_script: string;
   quick_win_estimated_bytes: number;
 }
@@ -105,6 +152,8 @@ export interface Suggestion {
   explanation: string;
   rebuild_hint: string;
   evidence: string[];
+  days_inactive: number;
+  is_stale: boolean;
 }
 
 export interface DuplicateGroup {

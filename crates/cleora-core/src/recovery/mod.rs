@@ -69,7 +69,7 @@ impl RecoveryManager {
             fs::create_dir_all(parent)?;
         }
 
-        fs::rename(source_path, &final_target)?;
+        cleora_platform::TrashProvider::move_path_safe(source_path, &final_target)?;
 
         Ok(final_target)
     }

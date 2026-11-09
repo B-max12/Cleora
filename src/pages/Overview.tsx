@@ -7,10 +7,12 @@ import {
   apiGetSystemAudit,
   apiRunToolAction,
   apiMoveFolderToDrive,
+  apiUndoMoveFolder,
   apiRevealPath,
 } from '../lib/ipc/commands';
 import { formatBytes } from '../lib/format/bytes';
 import { StorageRing, type StorageSegment } from '../components/charts/StorageRing';
+import { ConfirmActionModal } from '../components/common/ConfirmActionModal';
 import {
   HardDrive,
   Sparkles,
@@ -27,6 +29,13 @@ import {
   AlertCircle,
   Loader2,
   FolderSearch,
+  RotateCcw,
+  FileArchive,
+  Folder,
+  FileText,
+  CheckSquare,
+  Square,
+  Clock,
 } from 'lucide-react';
 
 export const OverviewPage: React.FC = () => {
@@ -41,6 +50,8 @@ export const OverviewPage: React.FC = () => {
     setAuditReport,
     selectedScanPath,
     setSelectedScanPath,
+    selectedPlanItems,
+    togglePlanItem,
     setActiveView,
   } = useAppStore();
 
@@ -55,14 +66,30 @@ export const OverviewPage: React.FC = () => {
     detail: string;
   } | null>(null);
 
-  const loadData = async () => {
+  const [confirmModal, setConfirmModal] = useState<{
+    isOpen: boolean;
+    title: string;
+    description: string;
+    details: string[];
+    confirmLabel: string;
+    onConfirm: () => void;
+  }>({
+    isOpen: false,
+    title: '',
+    description: '',
+    details: [],
+    confirmLabel: 'Confirm',
+    onConfirm: () => {},
+  });
+
+  const loadData = async (forceRefresh = false) => {
     setLoading(true);
     try {
       const [vols, sugs, dups, audit] = await Promise.all([
         apiListVolumes(),
         apiListSuggestions(),
         apiListDuplicates(),
-        apiGetSystemAudit(selectedScanPath),
+        apiGetSystemAudit(selectedScanPath || undefined, forceRefresh),
       ]);
       setVolumes(vols);
       setSuggestions(sugs);
@@ -74,7 +101,7 @@ export const OverviewPage: React.FC = () => {
   };
 
   useEffect(() => {
-    loadData();
+    loadData(false);
   }, []);
 
   const handleCopyText = async (id: string, text: string) => {
@@ -99,7 +126,7 @@ export const OverviewPage: React.FC = () => {
           : `${label} finished with notice`,
         detail: res.stdout || res.stderr || `Command: ${res.command_display}`,
       });
-      await loadData();
+      await loadData(true);
     } catch (err: any) {
       setActionBanner({
         type: 'error',
@@ -115,14 +142,17 @@ export const OverviewPage: React.FC = () => {
     if (!auditReport) return;
     setRunningActionId('quick-wins-batch');
     setActionBanner(null);
+
+    const rootVolBefore = volumes.find((v) => v.mount_point === '/');
+    const freeBefore =
+      rootVolBefore?.available_bytes ??
+      volumes.reduce((a, b) => a + b.available_bytes, 0);
+
     let totalReclaimed = 0;
     const notes: string[] = [];
 
     const safeActions = auditReport.space_hogs.filter(
-      (h) =>
-        h.tier === 'immediate' &&
-        h.action_id &&
-        !h.commands.some((c) => c.startsWith('sudo '))
+      (h) => h.tier === 'immediate' && h.action_id && !h.requires_root
     );
 
     try {
@@ -132,14 +162,22 @@ export const OverviewPage: React.FC = () => {
         totalReclaimed += res.bytes_freed;
         notes.push(`${hog.location}: ${res.stdout || (res.succeeded ? 'Done' : res.stderr)}`);
       }
+      await loadData(true);
+      const freshVols = await apiListVolumes();
+      const rootVolAfter = freshVols.find((v) => v.mount_point === '/');
+      const freeAfter =
+        rootVolAfter?.available_bytes ??
+        freshVols.reduce((a, b) => a + b.available_bytes, 0);
+
       setActionBanner({
         type: 'success',
-        title: `Quick Win Cleanup finished — Reclaimed ${formatBytes(totalReclaimed)}`,
+        title: `Freed ${formatBytes(totalReclaimed)} — Free space: ${formatBytes(
+          freeBefore
+        )} → ${formatBytes(Math.max(freeAfter, freeBefore))}`,
         detail:
           notes.join(' • ') ||
-          'Cleaned user caches and unused packages. For root caches (pacman/journal), copy the terminal command below.',
+          'Cleaned user caches and unused runtimes. (Items moved to Trash free disk capacity once Trash is emptied.)',
       });
-      await loadData();
     } catch (err: any) {
       setActionBanner({
         type: 'error',
@@ -151,35 +189,78 @@ export const OverviewPage: React.FC = () => {
     }
   };
 
-  const handleMoveFolder = async (sourcePath: string, targetPath: string, label: string) => {
-    const confirmed = window.confirm(
-      `Move "${sourcePath}" to "${targetPath}" and replace the original with a symlink?\n\nCleora will verify every file before linking and move the old copy to Trash.`
-    );
-    if (!confirmed) return;
+  const requestMoveFolder = (sourcePath: string, targetPath: string, label: string) => {
+    setConfirmModal({
+      isOpen: true,
+      title: `Move & Symlink: ${label}`,
+      description: `Move "${sourcePath}" to "${targetPath}" and replace the original path with a transparent symbolic link?`,
+      details: [
+        `Source: ${sourcePath}`,
+        `Destination: ${targetPath}`,
+        `Link: ${sourcePath} -> ${targetPath}`,
+      ],
+      confirmLabel: 'Move & Symlink Now',
+      onConfirm: async () => {
+        setConfirmModal((prev) => ({ ...prev, isOpen: false }));
+        setMovingSource(sourcePath);
+        setActionBanner(null);
+        try {
+          const res = await apiMoveFolderToDrive(sourcePath, targetPath);
+          setActionBanner({
+            type: 'success',
+            title: `Moved ${label} to secondary drive (${formatBytes(res.bytes_moved)})`,
+            detail: `${res.source_path} is now a symlink → ${res.target_path}`,
+          });
+          await loadData(true);
+        } catch (err: any) {
+          setActionBanner({
+            type: 'error',
+            title: `Failed to move ${label}`,
+            detail: err?.toString() || 'Move error',
+          });
+        } finally {
+          setMovingSource(null);
+        }
+      },
+    });
+  };
 
-    setMovingSource(sourcePath);
-    setActionBanner(null);
-    try {
-      const res = await apiMoveFolderToDrive(sourcePath, targetPath);
-      setActionBanner({
-        type: 'success',
-        title: `Moved ${label} to secondary drive (${formatBytes(res.bytes_moved)})`,
-        detail: `${res.source_path} is now a symlink → ${res.target_path}`,
-      });
-      await loadData();
-    } catch (err: any) {
-      setActionBanner({
-        type: 'error',
-        title: `Failed to move ${label}`,
-        detail: err?.toString() || 'Move error',
-      });
-    } finally {
-      setMovingSource(null);
-    }
+  const requestUndoMoveFolder = (symlinkPath: string, targetPath: string, label: string) => {
+    setConfirmModal({
+      isOpen: true,
+      title: `Undo Symlink Move: ${label}`,
+      description: `Copy "${targetPath}" back to "${symlinkPath}" and remove the symbolic link?`,
+      details: [`Restore from: ${targetPath}`, `Restore to: ${symlinkPath}`],
+      confirmLabel: 'Restore Original Folder',
+      onConfirm: async () => {
+        setConfirmModal((prev) => ({ ...prev, isOpen: false }));
+        setMovingSource(symlinkPath);
+        setActionBanner(null);
+        try {
+          const res = await apiUndoMoveFolder(symlinkPath);
+          setActionBanner({
+            type: 'success',
+            title: `Restored ${label} to home directory (${formatBytes(res.bytes_moved)})`,
+            detail: `${res.target_path} is now a regular directory again.`,
+          });
+          await loadData(true);
+        } catch (err: any) {
+          setActionBanner({
+            type: 'error',
+            title: `Failed to restore ${label}`,
+            detail: err?.toString() || 'Restore error',
+          });
+        } finally {
+          setMovingSource(null);
+        }
+      },
+    });
   };
 
   const spaceHogs = auditReport?.space_hogs || [];
   const moveSuggestions = auditReport?.move_suggestions || [];
+  const existingSymlinks = auditReport?.existing_symlinks || [];
+  const desktopDownloads = auditReport?.desktop_downloads_items || [];
   const quickWinBytes = auditReport?.quick_win_estimated_bytes || 0;
   const projectCachesBytes = suggestions.reduce((a, b) => a + b.logical_bytes, 0);
   const duplicatesBytes = duplicates.reduce(
@@ -196,13 +277,21 @@ export const OverviewPage: React.FC = () => {
             See what is filling your computer
           </h1>
           <p className="text-sm text-text-muted mt-1 max-w-2xl">
-            Plain-English breakdown of your biggest space users, safe 1-click cache cleanups, and secondary drive offload suggestions.
+            Plain-English breakdown of your biggest space users, 1-click safe cache cleanups, Desktop & Downloads inspector, and secondary drive offload.
           </p>
         </div>
         <div className="flex items-center gap-2.5">
+          {auditReport?.generated_at && (
+            <span className="text-[11px] text-text-muted flex items-center gap-1 mr-1">
+              <Clock className="w-3 h-3" />
+              <span>
+                Checked {new Date(auditReport.generated_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+              </span>
+            </span>
+          )}
           <button
             type="button"
-            onClick={loadData}
+            onClick={() => loadData(true)}
             disabled={loading}
             className="flex items-center gap-1.5 px-3.5 py-2 rounded-card bg-surface border border-border hover:bg-surface-raised text-xs font-medium text-text transition-colors cursor-pointer"
           >
@@ -252,25 +341,25 @@ export const OverviewPage: React.FC = () => {
         </div>
       )}
 
-      {/* Quick Win Hero Card (Matches Page 7 of User PDF) */}
+      {/* One Big "Free Up Space" Hero Card */}
       {auditReport && quickWinBytes > 0 && (
         <div className="p-6 rounded-card bg-surface border border-accent/40 shadow-sm space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-4">
             <div className="flex items-start gap-3.5">
-              <div className="w-10 h-10 rounded-card bg-accent/15 border border-accent/30 text-accent flex items-center justify-center shrink-0">
-                <Zap className="w-5 h-5" />
+              <div className="w-11 h-11 rounded-card bg-accent/15 border border-accent/30 text-accent flex items-center justify-center shrink-0">
+                <Zap className="w-6 h-6" />
               </div>
               <div>
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-2 flex-wrap">
                   <h2 className="text-base font-bold text-text">
-                    Quick Win — Safe Immediate Recovery
+                    Free Up Space — Safe 1-Click Recovery
                   </h2>
                   <span className="text-xs font-bold px-2.5 py-0.5 rounded-full bg-success/15 text-success border border-success/30">
-                    ~{formatBytes(quickWinBytes)} reclaimable
+                    ~{formatBytes(quickWinBytes)} reclaimable now
                   </span>
                 </div>
-                <p className="text-xs text-text-muted mt-0.5">
-                  Clean package caches, unused Flatpak runtimes, Gradle build caches, and general user caches without touching your personal files or projects.
+                <p className="text-xs text-text-muted mt-1">
+                  Safely cleans Gradle, Cargo, npm, Dart/Pub, unused Flatpak runtimes, and browser/tool caches without touching your personal files or source code.
                 </p>
               </div>
             </div>
@@ -279,23 +368,23 @@ export const OverviewPage: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setShowQuickScript((prev) => !prev)}
-                className="flex items-center gap-1.5 px-3 py-2 rounded-input bg-surface-raised border border-border hover:bg-border text-xs font-medium text-text transition-colors cursor-pointer"
+                className="flex items-center gap-1.5 px-3 py-2.5 rounded-input bg-surface-raised border border-border hover:bg-border text-xs font-medium text-text transition-colors cursor-pointer"
               >
                 <Terminal className="w-3.5 h-3.5 text-accent" />
-                <span>{showQuickScript ? 'Hide Script' : 'View Quick Win Script'}</span>
+                <span>{showQuickScript ? 'Hide Script' : 'Terminal Script'}</span>
               </button>
               <button
                 type="button"
                 disabled={runningActionId !== null}
                 onClick={handleRunQuickWins}
-                className="flex items-center gap-1.5 px-4 py-2 rounded-input bg-accent text-accent-contrast text-xs font-semibold shadow-sm hover:opacity-90 transition-opacity disabled:opacity-50 cursor-pointer"
+                className="flex items-center gap-2 px-5 py-2.5 rounded-input bg-accent text-accent-contrast text-xs font-bold shadow-sm hover:opacity-90 transition-opacity disabled:opacity-50 cursor-pointer"
               >
                 {runningActionId === 'quick-wins-batch' ? (
-                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  <Loader2 className="w-4 h-4 animate-spin" />
                 ) : (
-                  <Sparkles className="w-3.5 h-3.5" />
+                  <Sparkles className="w-4 h-4" />
                 )}
-                <span>Run Safe User Cache Cleanups</span>
+                <span>Free Up Space Now</span>
               </button>
             </div>
           </div>
@@ -455,8 +544,118 @@ export const OverviewPage: React.FC = () => {
         </div>
       </div>
 
+      {/* Desktop & Downloads Helper (Inspect Largest Files, Old Installers & Untouched Items) */}
+      {desktopDownloads.length > 0 && (
+        <div className="space-y-3">
+          <div className="flex items-center justify-between">
+            <div>
+              <h2 className="text-base font-bold text-text flex items-center gap-2">
+                <FileArchive className="w-4 h-4 text-accent" />
+                <span>Desktop & Downloads Helper — Biggest Items & Old Installers</span>
+              </h2>
+              <p className="text-xs text-text-muted">
+                Check large folders, `.iso`/`.AppImage`/`.zip` archives, and files untouched for 6+ months. Select any item to move to OS Trash.
+              </p>
+            </div>
+            {selectedPlanItems.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setActiveView('review_plan')}
+                className="px-3 py-1.5 rounded-input bg-accent text-accent-contrast text-xs font-semibold cursor-pointer"
+              >
+                Review Selected ({selectedPlanItems.length})
+              </button>
+            )}
+          </div>
+
+          <div className="rounded-card border border-border bg-surface overflow-hidden">
+            <table className="w-full text-left text-xs border-collapse">
+              <thead>
+                <tr className="border-b border-border bg-surface-raised/60 text-text-muted font-semibold">
+                  <th className="py-2.5 px-4 w-10">Trash</th>
+                  <th className="py-2.5 px-4">Item</th>
+                  <th className="py-2.5 px-4 w-28">Location</th>
+                  <th className="py-2.5 px-4 w-36">Category</th>
+                  <th className="py-2.5 px-4 w-28 text-right">Size</th>
+                  <th className="py-2.5 px-4 w-16 text-center">Open</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-border/60">
+                {desktopDownloads.slice(0, 10).map((item) => {
+                  const isSelected = selectedPlanItems.some((i) => i.path === item.path);
+                  return (
+                    <tr key={item.path} className="hover:bg-surface-raised/30 transition-colors">
+                      <td className="py-2.5 px-4">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            togglePlanItem({
+                              candidate_id: item.path,
+                              path: item.path,
+                              size_bytes: item.size_bytes,
+                              is_dir: item.is_dir,
+                              risk_label: 'moderate',
+                              action: 'trash',
+                            })
+                          }
+                          className="text-text-muted hover:text-accent cursor-pointer"
+                        >
+                          {isSelected ? (
+                            <CheckSquare className="w-4 h-4 text-accent" />
+                          ) : (
+                            <Square className="w-4 h-4" />
+                          )}
+                        </button>
+                      </td>
+                      <td className="py-2.5 px-4">
+                        <div className="flex items-center gap-2">
+                          {item.is_dir ? (
+                            <Folder className="w-4 h-4 text-accent shrink-0" />
+                          ) : (
+                            <FileText className="w-4 h-4 text-text-muted shrink-0" />
+                          )}
+                          <span className="font-medium text-text truncate max-w-sm">
+                            {item.name}
+                          </span>
+                        </div>
+                      </td>
+                      <td className="py-2.5 px-4 text-text-muted">{item.parent_folder}</td>
+                      <td className="py-2.5 px-4">
+                        <span
+                          className={`text-[10px] font-semibold px-2 py-0.5 rounded-full border ${
+                            item.is_installer_or_archive
+                              ? 'bg-accent/10 text-accent border-accent/30'
+                              : item.days_untouched >= 180
+                              ? 'bg-warning/10 text-warning border-warning/30'
+                              : 'bg-surface-raised text-text-muted border-border'
+                          }`}
+                        >
+                          {item.badge}
+                        </span>
+                      </td>
+                      <td className="py-2.5 px-4 text-right font-bold text-text whitespace-nowrap">
+                        {formatBytes(item.size_bytes)}
+                      </td>
+                      <td className="py-2.5 px-4 text-center">
+                        <button
+                          type="button"
+                          onClick={() => apiRevealPath(item.path)}
+                          className="p-1 rounded text-text-muted hover:text-accent cursor-pointer"
+                        >
+                          <ExternalLink className="w-3.5 h-3.5" />
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
       {/* Move Large Folders to Secondary Drives (Matches Pages 5–7 of User PDF) */}
-      {moveSuggestions.length > 0 && (
+      {(moveSuggestions.length > 0 || existingSymlinks.length > 0) && (
         <div className="space-y-3">
           <div>
             <h2 className="text-base font-bold text-text flex items-center gap-2">
@@ -476,7 +675,7 @@ export const OverviewPage: React.FC = () => {
 
               return (
                 <div
-                  key={idx}
+                  key={ms.id}
                   className="p-5 rounded-card bg-surface border border-border flex flex-col justify-between space-y-4"
                 >
                   <div className="space-y-2">
@@ -526,7 +725,7 @@ export const OverviewPage: React.FC = () => {
                       type="button"
                       disabled={movingSource !== null}
                       onClick={() =>
-                        handleMoveFolder(ms.source_path, ms.target_path, ms.title)
+                        requestMoveFolder(ms.source_path, ms.target_path, ms.title)
                       }
                       className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-input bg-accent text-accent-contrast text-xs font-semibold shadow-sm hover:opacity-90 disabled:opacity-50 cursor-pointer"
                     >
@@ -536,6 +735,49 @@ export const OverviewPage: React.FC = () => {
                         <FolderSymlink className="w-3.5 h-3.5" />
                       )}
                       <span>{isMoving ? 'Moving & Verifying...' : 'Move & Symlink Now'}</span>
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+
+            {existingSymlinks.map((sym) => {
+              const isRestoring = movingSource === sym.symlink_path;
+              return (
+                <div
+                  key={sym.id}
+                  className="p-5 rounded-card bg-surface border border-success/30 flex flex-col justify-between space-y-4"
+                >
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-success/15 text-success">
+                        Active Symlink Offload
+                      </span>
+                      <span className="text-xs font-bold text-text">
+                        {formatBytes(sym.size_bytes)}
+                      </span>
+                    </div>
+                    <h3 className="text-sm font-bold text-text">{sym.title}</h3>
+                    <p className="text-[11px] font-mono text-text-muted">
+                      {sym.symlink_path} → {sym.target_path}
+                    </p>
+                  </div>
+
+                  <div className="flex items-center justify-end pt-2 border-t border-border">
+                    <button
+                      type="button"
+                      disabled={movingSource !== null}
+                      onClick={() =>
+                        requestUndoMoveFolder(sym.symlink_path, sym.target_path, sym.title)
+                      }
+                      className="flex items-center gap-1.5 px-3 py-1.5 rounded-input bg-surface-raised border border-border hover:bg-border text-xs font-semibold text-text cursor-pointer"
+                    >
+                      {isRestoring ? (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      ) : (
+                        <RotateCcw className="w-3.5 h-3.5 text-accent" />
+                      )}
+                      <span>{isRestoring ? 'Restoring...' : 'Undo Symlink Move'}</span>
                     </button>
                   </div>
                 </div>
@@ -673,6 +915,16 @@ export const OverviewPage: React.FC = () => {
           })}
         </div>
       </div>
+
+      <ConfirmActionModal
+        isOpen={confirmModal.isOpen}
+        title={confirmModal.title}
+        description={confirmModal.description}
+        details={confirmModal.details}
+        confirmLabel={confirmModal.confirmLabel}
+        onClose={() => setConfirmModal((prev) => ({ ...prev, isOpen: false }))}
+        onConfirm={confirmModal.onConfirm}
+      />
     </div>
   );
 };

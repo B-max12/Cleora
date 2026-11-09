@@ -4,10 +4,8 @@ import {
   LayoutDashboard,
   Sparkles,
   Copy,
-  Layers,
   ClipboardCheck,
   RotateCcw,
-  History,
   Settings,
   HelpCircle,
   HardDrive,
@@ -54,16 +52,17 @@ export const Sidebar: React.FC = () => {
       icon: ClipboardCheck,
       badge: selectedPlanItems.length,
     },
-    { id: 'applications', label: 'Applications', icon: Layers },
-    { id: 'recovery', label: 'Recovery Center', icon: RotateCcw },
-    { id: 'history', label: 'Cleanup History', icon: History },
-    { id: 'settings', label: 'Settings', icon: Settings },
+    { id: 'recovery', label: 'Restore, History & Apps', icon: RotateCcw },
+    { id: 'settings', label: 'Settings & Schedule', icon: Settings },
     { id: 'help', label: 'Help & Guide', icon: HelpCircle },
   ];
 
   const renderNavButton = (item: NavItem) => {
     const Icon = item.icon;
-    const isActive = activeView === item.id;
+    const isActive =
+      activeView === item.id ||
+      (item.id === 'recovery' &&
+        (activeView === 'history' || activeView === 'applications'));
 
     return (
       <button
@@ -119,7 +118,7 @@ export const Sidebar: React.FC = () => {
 
         <div className="space-y-1">
           <div className="text-[10px] font-bold text-text-muted uppercase tracking-wider px-3 mb-1.5">
-            Safety & Tools
+            Safety & System
           </div>
           {utilityItems.map(renderNavButton)}
         </div>
@@ -138,4 +137,3 @@ export const Sidebar: React.FC = () => {
     </aside>
   );
 };
-
