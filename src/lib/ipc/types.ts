@@ -19,6 +19,54 @@ export interface SystemOverview {
   db_status: string;
 }
 
+export interface SpaceHogItem {
+  id: string;
+  location: string;
+  size_bytes: number;
+  what_it_is: string;
+  tier: 'immediate' | 'medium_term' | 'inspect';
+  safety_badge: string;
+  action_id?: string;
+  action_label?: string;
+  commands: string[];
+  estimated_reclaim_bytes: number;
+}
+
+export interface DriveMoveSuggestion {
+  id: string;
+  title: string;
+  source_path: string;
+  target_drive: string;
+  target_free_bytes: number;
+  target_path: string;
+  size_bytes: number;
+  commands: string[];
+}
+
+export interface SystemAuditReport {
+  space_hogs: SpaceHogItem[];
+  move_suggestions: DriveMoveSuggestion[];
+  quick_win_script: string;
+  quick_win_estimated_bytes: number;
+}
+
+export interface ToolExecutionResult {
+  action_id: string;
+  command_display: string;
+  succeeded: boolean;
+  stdout: string;
+  stderr: string;
+  bytes_freed: number;
+}
+
+export interface MoveResult {
+  source_path: string;
+  target_path: string;
+  bytes_moved: number;
+  files_copied: number;
+  backup_trashed: boolean;
+}
+
 export interface ScannedEntry {
   path: string;
   is_dir: boolean;
@@ -72,19 +120,18 @@ export interface PlanItem {
   size_bytes: number;
   is_dir: boolean;
   risk_label: string;
-  action: 'trash' | 'vault';
+  action: 'trash' | 'vault' | 'permanent';
 }
 
 export interface CleanupPlan {
   plan_id: string;
   items: PlanItem[];
+  deduplicated_items_count: number;
   total_logical_bytes: number;
-  estimated_reclaimable_bytes: number;
-  blocked_items: [string, string][];
+  requires_confirmation: boolean;
 }
 
 export interface CleanupItemResult {
-  candidate_id: string;
   original_path: string;
   trash_path?: string;
   size_bytes: number;
@@ -109,6 +156,7 @@ export interface InstalledSoftware {
   source: string;
   uninstall_supported: boolean;
   estimated_size_bytes?: number;
+  uninstall_command?: string;
 }
 
 export interface ScanSessionRecord {
@@ -137,4 +185,3 @@ export interface HistoryData {
   sessions: ScanSessionRecord[];
   operations: CleanupOperationRecord[];
 }
-

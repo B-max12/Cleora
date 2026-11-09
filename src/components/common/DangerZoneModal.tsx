@@ -95,7 +95,7 @@ export const DangerZoneModal: React.FC<DangerZoneModalProps> = ({
           </div>
 
           <p className="text-text-muted leading-relaxed">
-            HeadCleaner will move the selected items to your operating system trash. Items are not permanently deleted and can be restored from the Recovery Center or native file manager.
+            Cleora will move the selected items to your operating system trash. Items are not permanently deleted and can be restored from the Recovery Center or native file manager.
           </p>
 
           {!isReady && (
@@ -146,3 +146,4 @@ export const DangerZoneModal: React.FC<DangerZoneModalProps> = ({
     </div>
   );
 };
+

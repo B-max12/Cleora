@@ -1,6 +1,12 @@
 import React, { useState } from 'react';
 import { useAppStore } from '../stores/appStore';
-import { apiStartScan, apiPickDirectory } from '../lib/ipc/commands';
+import {
+  apiStartScan,
+  apiPickDirectory,
+  apiListSuggestions,
+  apiListDuplicates,
+  apiGetSystemAudit,
+} from '../lib/ipc/commands';
 import { Folder, FolderSearch, Play, ShieldAlert, Cpu, Sparkles } from 'lucide-react';
 
 export const AnalyzePage: React.FC = () => {
@@ -10,9 +16,12 @@ export const AnalyzePage: React.FC = () => {
     setActiveView,
     setScanResult,
     setScanProgress,
+    setSuggestions,
+    setDuplicates,
+    setAuditReport,
   } = useAppStore();
 
-  const [scanMode, setScanMode] = useState<'quick' | 'deep' | 'custom'>('quick');
+  const [scanMode, setScanMode] = useState<'quick' | 'deep' | 'custom'>('deep');
   const [error, setError] = useState<string | null>(null);
 
   const handleStartScan = async () => {
@@ -30,7 +39,18 @@ export const AnalyzePage: React.FC = () => {
 
       const result = await apiStartScan(selectedScanPath, scanMode);
       setScanResult(result);
-      setActiveView('explorer');
+
+      // Immediately refresh suggestions, duplicates, and system audit after scan completes
+      const [sugs, dups, audit] = await Promise.all([
+        apiListSuggestions(),
+        apiListDuplicates(),
+        apiGetSystemAudit(selectedScanPath),
+      ]);
+      setSuggestions(sugs);
+      setDuplicates(dups);
+      setAuditReport(audit);
+
+      setActiveView('recommendations');
     } catch (err: any) {
       setError(err?.toString() || 'Scan failed to start');
       setActiveView('analyze');
@@ -40,9 +60,9 @@ export const AnalyzePage: React.FC = () => {
   return (
     <div className="p-8 max-w-4xl mx-auto space-y-8 select-none">
       <div>
-        <h1 className="text-2xl font-bold tracking-tight text-text">Configure Storage Scan</h1>
+        <h1 className="text-2xl font-bold tracking-tight text-text">Scan Folder or Drive</h1>
         <p className="text-sm text-text-muted mt-1">
-          Select target location and scan depth. All scans are read-only and never modify files.
+          Choose a folder or drive to inspect for project build caches (`node_modules`, `target`, `.gradle`) and duplicate files.
         </p>
       </div>
 
@@ -55,7 +75,7 @@ export const AnalyzePage: React.FC = () => {
       {/* Target Directory Selection */}
       <div className="p-6 rounded-card bg-surface border border-border space-y-4">
         <label className="text-xs font-semibold text-text uppercase tracking-wider block">
-          Target Scope
+          Target Folder or Drive
         </label>
         <div className="flex gap-2">
           <div className="relative flex-1">
@@ -65,7 +85,7 @@ export const AnalyzePage: React.FC = () => {
               value={selectedScanPath}
               onChange={(e) => setSelectedScanPath(e.target.value)}
               className="w-full bg-surface-raised border border-border rounded-input pl-9 pr-3 py-2 text-xs text-text font-mono focus:outline-none focus:ring-1 focus:ring-accent"
-              placeholder="/home/username or C:\Users\..."
+              placeholder="/home/username or /mnt/hdd/Projects"
             />
           </div>
           <button
@@ -74,21 +94,43 @@ export const AnalyzePage: React.FC = () => {
               const picked = await apiPickDirectory();
               if (picked) setSelectedScanPath(picked);
             }}
-            className="px-4 py-2 bg-surface-raised hover:bg-border text-text font-medium text-xs rounded-input border border-border flex items-center gap-1.5 transition-colors cursor-pointer"
+            className="px-4 py-2 bg-surface-raised hover:bg-border text-text font-medium text-xs rounded-input border border-border flex items-center gap-1.5 transition-colors cursor-pointer shrink-0"
           >
             <FolderSearch className="w-3.5 h-3.5 text-accent" />
-            Browse...
+            <span>Browse...</span>
           </button>
         </div>
+
+        {/* Quick Preset Chips */}
+        <div className="flex items-center gap-2 flex-wrap pt-1">
+          <span className="text-[11px] text-text-muted">Quick presets:</span>
+          {['/home/awab', '/mnt/hdd/Projects', '/home/awab/Desktop', '/home/awab/Downloads'].map(
+            (preset) => (
+              <button
+                key={preset}
+                type="button"
+                onClick={() => setSelectedScanPath(preset)}
+                className={`px-2.5 py-1 rounded-full text-[11px] font-mono border transition-colors cursor-pointer ${
+                  selectedScanPath === preset
+                    ? 'bg-accent/15 border-accent text-accent font-semibold'
+                    : 'bg-surface-raised border-border text-text-muted hover:text-text'
+                }`}
+              >
+                {preset}
+              </button>
+            )
+          )}
+        </div>
+
         <p className="text-[11px] text-text-muted">
-          Protected system directories (`/etc`, `C:\Windows`) and `.git` trees are protected by default.
+          Protected system directories (`/etc`, `/usr`) and `.git` repositories are automatically protected and never modified.
         </p>
       </div>
 
       {/* Scan Mode Selection */}
       <div className="space-y-3">
         <label className="text-xs font-semibold text-text uppercase tracking-wider block">
-          Scan Mode
+          Scan Depth
         </label>
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
           <div
@@ -101,10 +143,10 @@ export const AnalyzePage: React.FC = () => {
           >
             <div className="flex items-center gap-2 mb-2 font-semibold text-sm">
               <Sparkles className="w-4 h-4" />
-              <span>Quick Scan</span>
+              <span>Quick Cache Scan</span>
             </div>
             <p className="text-xs text-text-muted">
-              Metadata & known developer project cache detection. Fast, no full content hashing.
+              Fast folder & developer build cache detection (`node_modules`, `target`, `.gradle`).
             </p>
           </div>
 
@@ -118,10 +160,10 @@ export const AnalyzePage: React.FC = () => {
           >
             <div className="flex items-center gap-2 mb-2 font-semibold text-sm">
               <Cpu className="w-4 h-4" />
-              <span>Deep Scan</span>
+              <span>Full Scan + Duplicates</span>
             </div>
             <p className="text-xs text-text-muted">
-              Cryptographic BLAKE3 hashing of identical-size files to detect exact content duplicates.
+              Finds all developer caches plus exact duplicate files (100 KB+) verified with BLAKE3.
             </p>
           </div>
 
@@ -135,10 +177,10 @@ export const AnalyzePage: React.FC = () => {
           >
             <div className="flex items-center gap-2 mb-2 font-semibold text-sm">
               <ShieldAlert className="w-4 h-4" />
-              <span>Custom Rules</span>
+              <span>Safe Audit Mode</span>
             </div>
             <p className="text-xs text-text-muted">
-              Filter by file sizes, extensions, and custom exclusion lists.
+              Conservative scan skipping dependency trees when checking for user duplicates.
             </p>
           </div>
         </div>
@@ -147,15 +189,15 @@ export const AnalyzePage: React.FC = () => {
       {/* Action Footer */}
       <div className="pt-4 flex justify-end">
         <button
+          type="button"
           onClick={handleStartScan}
           disabled={!selectedScanPath.trim()}
-          className="flex items-center gap-2 px-6 py-2.5 rounded-input bg-accent text-accent-contrast font-medium text-xs shadow hover:opacity-90 transition-opacity disabled:opacity-50"
+          className="flex items-center gap-2 px-6 py-2.5 rounded-input bg-accent text-accent-contrast font-semibold text-xs shadow hover:opacity-90 transition-opacity disabled:opacity-50 cursor-pointer"
         >
           <Play className="w-4 h-4 fill-current" />
-          <span>Start Read-Only Scan</span>
+          <span>Start Scan</span>
         </button>
       </div>
     </div>
   );
 };
-

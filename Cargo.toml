@@ -1,16 +1,16 @@
 [workspace]
 members = [
     "src-tauri",
-    "crates/headcleaner-core",
-    "crates/headcleaner-platform",
-    "crates/headcleaner-db",
-    "crates/headcleaner-policy",
-    "crates/headcleaner-test-fixtures",
+    "crates/cleora-core",
+    "crates/cleora-platform",
+    "crates/cleora-db",
+    "crates/cleora-policy",
+    "crates/cleora-test-fixtures",
 ]
 resolver = "2"
 
 [workspace.package]
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 license = "MIT OR Apache-2.0"
 authors = ["Aur Labs <dev@aurlabs.internal>"]
@@ -36,8 +36,8 @@ tempfile = "3.17"
 libc = "0.2"
 
 # Internal crates
-headcleaner-policy = { path = "crates/headcleaner-policy" }
-headcleaner-platform = { path = "crates/headcleaner-platform" }
-headcleaner-db = { path = "crates/headcleaner-db" }
-headcleaner-core = { path = "crates/headcleaner-core" }
-headcleaner-test-fixtures = { path = "crates/headcleaner-test-fixtures" }
+cleora-policy = { path = "crates/cleora-policy" }
+cleora-platform = { path = "crates/cleora-platform" }
+cleora-db = { path = "crates/cleora-db" }
+cleora-core = { path = "crates/cleora-core" }
+cleora-test-fixtures = { path = "crates/cleora-test-fixtures" }

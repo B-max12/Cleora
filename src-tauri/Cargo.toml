@@ -1,21 +1,21 @@
 [package]
-name = "headcleaner"
+name = "cleora"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 
 [lib]
-name = "headcleaner_lib"
+name = "cleora_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]
 tauri-build.workspace = true
 
 [dependencies]
-headcleaner-policy.workspace = true
-headcleaner-platform.workspace = true
-headcleaner-db.workspace = true
-headcleaner-core.workspace = true
+cleora-policy.workspace = true
+cleora-platform.workspace = true
+cleora-db.workspace = true
+cleora-core.workspace = true
 tauri.workspace = true
 tauri-plugin-shell.workspace = true
 tauri-plugin-dialog.workspace = true

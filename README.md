@@ -1,13 +1,13 @@
-# HeadCleaner
+# Cleora
 
-> **Storage intelligence, without the guesswork.**  
+> **See what fills your disk — and clean it up safely.**  
 > Offline-first, cross-platform personal storage advisor and safe cleanup desktop application by **Aur Labs**.
 
 ---
 
 ## Overview
 
-HeadCleaner is built on the philosophy that a system cleaner should be a **careful advisor**, never a blind cleaner. It helps you understand what is consuming disk capacity, discovers exact content duplicates with cryptographic certainty, identifies rebuildable developer caches, inventories installed software, and executes cleanup through reversible, transaction-journaled operations.
+Cleora is built on the philosophy that a system cleaner should be a **careful, transparent advisor**, never a blind cleaner. It shows you your biggest space users in plain English (`~/Desktop`, `~/.gradle`, `/var/lib/flatpak`, `/var/cache/pacman`, `~/Android`, `~/.var`, `~/.cache`), offers safe 1-click tool cleanups and copyable terminal scripts, offloads heavy directories to secondary drives via verified symlinks, discovers exact duplicate files with BLAKE3 hashing, and executes file cleanups through reversible OS Trash operations.
 
 ---
 
@@ -50,13 +50,13 @@ Cleora/
 │   ├── RELEASE_CHECKLIST.md
 │   └── HeadCleaner.drawio
 ├── crates/
-│   ├── headcleaner-core/           # Scanner, duplicates, classification, cleanup, recovery
-│   ├── headcleaner-platform/       # Volumes, OS trash, application inventory
-│   ├── headcleaner-db/             # SQLite connection, migrations, repositories
-│   ├── headcleaner-policy/         # R0-R4 risk levels, rules engine, protected path denylists
-│   └── headcleaner-test-fixtures/  # Mock polyglot project fixtures & synthetic trees
+│   ├── cleora-core/                # Space hog advisor, scanner, duplicates, classification, symlink mover, recovery
+│   ├── cleora-platform/            # Volumes, OS trash, allow-listed tool runner, application inventory
+│   ├── cleora-db/                  # SQLite connection, migrations, repositories
+│   ├── cleora-policy/              # R0-R4 risk levels, rules engine, protected path denylists
+│   └── cleora-test-fixtures/       # Mock polyglot project fixtures & synthetic trees
 ├── src-tauri/                      # Tauri 2 app configuration, main window, typed commands
-└── src/                            # React 19 UI (15 screens S-00 to S-14)
+└── src/                            # React 19 UI (Home & System Audit, Clean Up Hub, Storage Map, Duplicates, Recovery)
 ```
 
 ---

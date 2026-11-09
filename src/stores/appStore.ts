@@ -8,6 +8,7 @@ import type {
   ScanProgress,
   ScanResult,
   Suggestion,
+  SystemAuditReport,
   VolumeInfo,
 } from '../lib/ipc/types';
 
@@ -38,6 +39,9 @@ interface AppStore {
 
   volumes: VolumeInfo[];
   setVolumes: (v: VolumeInfo[]) => void;
+
+  auditReport: SystemAuditReport | null;
+  setAuditReport: (r: SystemAuditReport | null) => void;
 
   selectedScanPath: string;
   setSelectedScanPath: (p: string) => void;
@@ -89,7 +93,10 @@ export const useAppStore = create<AppStore>((set) => ({
   volumes: [],
   setVolumes: (volumes) => set({ volumes }),
 
-  selectedScanPath: '/mnt/hdd/Projects/Cleora',
+  auditReport: null,
+  setAuditReport: (auditReport) => set({ auditReport }),
+
+  selectedScanPath: '/home/awab',
   setSelectedScanPath: (selectedScanPath) => set({ selectedScanPath }),
 
   isScanning: false,

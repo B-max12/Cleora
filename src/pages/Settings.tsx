@@ -83,9 +83,9 @@ export const SettingsPage: React.FC = () => {
 
         {/* Application About */}
         <div className="p-6 rounded-card bg-surface border border-border space-y-2 text-xs text-text-muted">
-          <h3 className="text-sm font-bold text-text mb-2">About HeadCleaner</h3>
+          <h3 className="text-sm font-bold text-text mb-2">About Cleora</h3>
           <p>
-            <strong>Version:</strong> 0.1.0 (Production Architecture Baseline)
+            <strong>Version:</strong> 0.2.0 (Storage Advisor & Safe Cleanup Engine)
           </p>
           <p>
             <strong>Developer:</strong> Aur Labs

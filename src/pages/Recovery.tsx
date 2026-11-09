@@ -42,9 +42,9 @@ export const RecoveryPage: React.FC = () => {
       <div className="p-4 rounded-card bg-surface border border-border flex items-start gap-3">
         <ShieldCheck className="w-5 h-5 text-accent shrink-0 mt-0.5" />
         <div className="text-xs text-text-muted space-y-1">
-          <strong className="text-text font-semibold">Conflict-Safe Restoration (SB-07):</strong>
+          <strong className="text-text font-semibold">Conflict-Safe Restoration:</strong>
           <p>
-            If a file has been re-created or occupied at the original path since cleanup, HeadCleaner automatically appends a numbered suffix (e.g. `_restored_1`) to avoid accidental data loss.
+            If a file has been re-created or occupied at the original path since cleanup, Cleora automatically appends a numbered suffix (e.g. `_restored_1`) to avoid accidental data loss.
           </p>
         </div>
       </div>

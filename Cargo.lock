@@ -404,6 +404,97 @@ dependencies = [
 ]
 
 [[package]]
+name = "cleora"
+version = "0.2.0"
+dependencies = [
+ "chrono",
+ "cleora-core",
+ "cleora-db",
+ "cleora-platform",
+ "cleora-policy",
+ "serde",
+ "serde_json",
+ "tauri",
+ "tauri-build",
+ "tauri-plugin-dialog",
+ "tauri-plugin-shell",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
+ "tracing-subscriber",
+ "uuid",
+]
+
+[[package]]
+name = "cleora-core"
+version = "0.2.0"
+dependencies = [
+ "blake3",
+ "chrono",
+ "cleora-db",
+ "cleora-platform",
+ "cleora-policy",
+ "proptest",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
+ "uuid",
+ "walkdir",
+]
+
+[[package]]
+name = "cleora-db"
+version = "0.2.0"
+dependencies = [
+ "chrono",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tracing",
+ "uuid",
+]
+
+[[package]]
+name = "cleora-platform"
+version = "0.2.0"
+dependencies = [
+ "chrono",
+ "libc",
+ "proptest",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
+]
+
+[[package]]
+name = "cleora-policy"
+version = "0.2.0"
+dependencies = [
+ "proptest",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tracing",
+]
+
+[[package]]
+name = "cleora-test-fixtures"
+version = "0.2.0"
+dependencies = [
+ "proptest",
+ "tempfile",
+]
+
+[[package]]
 name = "combine"
 version = "4.6.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1308,97 +1399,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7382cf6263419f2d8df38c55d7da83da5c18aef87fc7a7fc1fb1e344edfe14c1"
 dependencies = [
  "hashbrown 0.15.5",
-]
-
-[[package]]
-name = "headcleaner"
-version = "0.1.0"
-dependencies = [
- "chrono",
- "headcleaner-core",
- "headcleaner-db",
- "headcleaner-platform",
- "headcleaner-policy",
- "serde",
- "serde_json",
- "tauri",
- "tauri-build",
- "tauri-plugin-dialog",
- "tauri-plugin-shell",
- "thiserror 2.0.21",
- "tokio",
- "tracing",
- "tracing-subscriber",
- "uuid",
-]
-
-[[package]]
-name = "headcleaner-core"
-version = "0.1.0"
-dependencies = [
- "blake3",
- "chrono",
- "headcleaner-db",
- "headcleaner-platform",
- "headcleaner-policy",
- "proptest",
- "serde",
- "serde_json",
- "tempfile",
- "thiserror 2.0.21",
- "tokio",
- "tracing",
- "uuid",
- "walkdir",
-]
-
-[[package]]
-name = "headcleaner-db"
-version = "0.1.0"
-dependencies = [
- "chrono",
- "rusqlite",
- "serde",
- "serde_json",
- "tempfile",
- "thiserror 2.0.21",
- "tracing",
- "uuid",
-]
-
-[[package]]
-name = "headcleaner-platform"
-version = "0.1.0"
-dependencies = [
- "chrono",
- "libc",
- "proptest",
- "serde",
- "serde_json",
- "tempfile",
- "thiserror 2.0.21",
- "tokio",
- "tracing",
-]
-
-[[package]]
-name = "headcleaner-policy"
-version = "0.1.0"
-dependencies = [
- "proptest",
- "serde",
- "serde_json",
- "tempfile",
- "thiserror 2.0.21",
- "tracing",
-]
-
-[[package]]
-name = "headcleaner-test-fixtures"
-version = "0.1.0"
-dependencies = [
- "proptest",
- "tempfile",
 ]
 
 [[package]]

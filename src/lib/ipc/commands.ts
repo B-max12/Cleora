@@ -3,12 +3,15 @@ import type {
   CleanupExecutionSummary,
   CleanupPlan,
   DuplicateGroup,
-  InstalledSoftware,
   HistoryData,
+  InstalledSoftware,
+  MoveResult,
   PlanItem,
   ScanResult,
   Suggestion,
+  SystemAuditReport,
   SystemOverview,
+  ToolExecutionResult,
   VolumeInfo,
 } from './types';
 
@@ -18,8 +21,8 @@ const isTauri = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window
 export async function apiGetSystemOverview(): Promise<SystemOverview> {
   if (!isTauri) {
     return {
-      app_name: 'HeadCleaner (Web Preview)',
-      app_version: '0.1.0',
+      app_name: 'Cleora (Web Preview)',
+      app_version: '0.2.0',
       os_name: 'linux',
       volumes_count: 2,
       db_status: 'online',
@@ -37,17 +40,17 @@ export async function apiListVolumes(): Promise<VolumeInfo[]> {
         mount_point: '/',
         fs_type: 'ext4',
         capacity_bytes: 512_000_000_000,
-        available_bytes: 184_000_000_000,
+        available_bytes: 84_000_000_000,
         is_removable: false,
         is_network: false,
       },
       {
         id: '/mnt/hdd',
-        display_name: 'Secondary Storage (/mnt/hdd)',
+        display_name: 'Secondary Drive (/mnt/hdd)',
         mount_point: '/mnt/hdd',
         fs_type: 'ext4',
-        capacity_bytes: 2_000_000_000_000,
-        available_bytes: 750_000_000_000,
+        capacity_bytes: 1_000_000_000_000,
+        available_bytes: 304_000_000_000,
         is_removable: false,
         is_network: false,
       },
@@ -56,19 +59,235 @@ export async function apiListVolumes(): Promise<VolumeInfo[]> {
   return await invoke<VolumeInfo[]>('list_volumes');
 }
 
+export async function apiGetSystemAudit(extraPath?: string): Promise<SystemAuditReport> {
+  if (!isTauri) {
+    return {
+      space_hogs: [
+        {
+          id: 'desktop',
+          location: '/home/awab/Desktop',
+          size_bytes: 24_000_000_000,
+          what_it_is: 'Your Desktop folder — likely large files & active projects',
+          tier: 'inspect',
+          safety_badge: 'Check first — Your files',
+          commands: ['du -sh ~/Desktop/* | sort -hr | head -10'],
+          estimated_reclaim_bytes: 0,
+        },
+        {
+          id: 'gradle',
+          location: '/home/awab/.gradle',
+          size_bytes: 13_000_000_000,
+          what_it_is: 'Gradle build caches & downloaded wrappers',
+          tier: 'immediate',
+          safety_badge: 'Safe — Re-downloads when needed',
+          action_id: 'gradle-cache-clean',
+          action_label: 'Clean Gradle Caches',
+          commands: [
+            'rm -rf ~/.gradle/caches/',
+            '# Or keep only recent (< 30 days):',
+            'find ~/.gradle/caches -type f -mtime +30 -delete',
+          ],
+          estimated_reclaim_bytes: 11_000_000_000,
+        },
+        {
+          id: 'flatpak-sys',
+          location: '/var/lib/flatpak',
+          size_bytes: 9_600_000_000,
+          what_it_is: 'Flatpak app runtimes & system data',
+          tier: 'immediate',
+          safety_badge: 'Safe — Official Flatpak tool',
+          action_id: 'flatpak-unused',
+          action_label: 'Remove Unused Runtimes',
+          commands: [
+            'flatpak uninstall --unused     # Remove unused runtimes',
+            'flatpak repair --user          # Fix user corruptions',
+            'sudo flatpak repair --system   # Fix system corruptions',
+          ],
+          estimated_reclaim_bytes: 2_800_000_000,
+        },
+        {
+          id: 'android-sdk',
+          location: '/home/awab/Android',
+          size_bytes: 4_100_000_000,
+          what_it_is: 'Android SDK, platform-tools & system images',
+          tier: 'medium_term',
+          safety_badge: 'Move to secondary drive or prune old SDKs',
+          commands: [
+            'mv ~/Android /mnt/hdd/Android && ln -s /mnt/hdd/Android ~/Android',
+          ],
+          estimated_reclaim_bytes: 2_000_000_000,
+        },
+        {
+          id: 'flatpak-user',
+          location: '/home/awab/.var',
+          size_bytes: 3_600_000_000,
+          what_it_is: 'Flatpak user data & per-app caches',
+          tier: 'medium_term',
+          safety_badge: 'Check first — App data & caches',
+          commands: ['du -sh ~/.var/app/* | sort -hr | head -10'],
+          estimated_reclaim_bytes: 1_200_000_000,
+        },
+        {
+          id: 'android-studio',
+          location: '/opt/android-studio',
+          size_bytes: 3_500_000_000,
+          what_it_is: 'Android Studio installation',
+          tier: 'medium_term',
+          safety_badge: 'Check first — Installed IDE',
+          commands: ['# Remove via package manager if no longer developing for Android'],
+          estimated_reclaim_bytes: 0,
+        },
+        {
+          id: 'pacman-cache',
+          location: '/var/cache/pacman',
+          size_bytes: 2_800_000_000,
+          what_it_is: 'Cached package files (pacman)',
+          tier: 'immediate',
+          safety_badge: 'Safe — Admin package clean',
+          action_id: 'pacman-clean',
+          action_label: 'Clean Pacman Cache',
+          commands: [
+            'sudo pacman -Sc   # Keep only installed packages\' cache',
+            '# OR remove ALL cached packages:',
+            'sudo pacman -Scc',
+          ],
+          estimated_reclaim_bytes: 2_500_000_000,
+        },
+        {
+          id: 'general-cache',
+          location: '/home/awab/.cache',
+          size_bytes: 2_800_000_000,
+          what_it_is: 'General app caches (Chrome, Mozilla, pip, npm, thumbnails)',
+          tier: 'immediate',
+          safety_badge: 'Safe — Re-created automatically',
+          action_id: 'user-cache-clean',
+          action_label: 'Clean App Caches',
+          commands: [
+            'rm -rf ~/.cache/google-chrome ~/.cache/mozilla ~/.cache/pip ~/.cache/npm',
+            'rm -rf ~/.cache/*',
+          ],
+          estimated_reclaim_bytes: 2_400_000_000,
+        },
+        {
+          id: 'cargo-cache',
+          location: '/home/awab/.cargo',
+          size_bytes: 1_600_000_000,
+          what_it_is: 'Rust/Cargo registry & git download caches',
+          tier: 'medium_term',
+          safety_badge: 'Safe — Re-downloads crates as needed',
+          action_id: 'cargo-cache-clean',
+          action_label: 'Clean Cargo Cache',
+          commands: [
+            'rm -rf ~/.cargo/registry/cache/* ~/.cargo/git/db/*',
+            'cargo clean  # Inside each Rust project',
+          ],
+          estimated_reclaim_bytes: 1_100_000_000,
+        },
+        {
+          id: 'journal-logs',
+          location: '/var/log/journal',
+          size_bytes: 901_000_000,
+          what_it_is: 'Systemd journal logs (/var/log/journal)',
+          tier: 'immediate',
+          safety_badge: 'Safe — Keeps recent 2 weeks of logs',
+          action_id: 'journal-vacuum',
+          action_label: 'Vacuum Logs (2w)',
+          commands: [
+            'sudo journalctl --vacuum-time=2weeks',
+            'sudo journalctl --vacuum-size=100M',
+          ],
+          estimated_reclaim_bytes: 720_000_000,
+        },
+      ],
+      move_suggestions: [
+        {
+          id: 'move-android',
+          title: 'Move Android SDK',
+          source_path: '/home/awab/Android',
+          target_drive: '/mnt/hdd',
+          target_free_bytes: 304_000_000_000,
+          target_path: '/mnt/hdd/Android',
+          size_bytes: 4_100_000_000,
+          commands: ['mv ~/Android /mnt/hdd/Android', 'ln -s /mnt/hdd/Android ~/Android'],
+        },
+        {
+          id: 'move-gradle',
+          title: 'Move Gradle cache',
+          source_path: '/home/awab/.gradle',
+          target_drive: '/mnt/hdd',
+          target_free_bytes: 304_000_000_000,
+          target_path: '/mnt/hdd/.gradle',
+          size_bytes: 13_000_000_000,
+          commands: ['mv ~/.gradle /mnt/hdd/.gradle', 'ln -s /mnt/hdd/.gradle ~/.gradle'],
+        },
+        {
+          id: 'move-flatpak-var',
+          title: 'Move Flatpak user data',
+          source_path: '/home/awab/.var',
+          target_drive: '/mnt/hdd',
+          target_free_bytes: 304_000_000_000,
+          target_path: '/mnt/hdd/.var',
+          size_bytes: 3_600_000_000,
+          commands: ['mv ~/.var /mnt/hdd/.var', 'ln -s /mnt/hdd/.var ~/.var'],
+        },
+      ],
+      quick_win_script: [
+        'sudo pacman -Sc',
+        'flatpak uninstall --unused',
+        'rm -rf ~/.gradle/caches/*',
+        'rm -rf ~/.cache/*',
+        'sudo journalctl --vacuum-time=2weeks',
+      ].join('\n'),
+      quick_win_estimated_bytes: 19_420_000_000,
+    };
+  }
+  return await invoke<SystemAuditReport>('get_system_audit', { extraPath: extraPath ?? null });
+}
+
+export async function apiRunToolAction(actionId: string): Promise<ToolExecutionResult> {
+  if (!isTauri) {
+    await new Promise((r) => setTimeout(r, 600));
+    return {
+      action_id: actionId,
+      command_display: `Simulated ${actionId}`,
+      succeeded: true,
+      stdout: `Completed safe cleanup action: ${actionId}`,
+      stderr: '',
+      bytes_freed: 1_200_000_000,
+    };
+  }
+  return await invoke<ToolExecutionResult>('run_tool_action', { actionId });
+}
+
+export async function apiMoveFolderToDrive(
+  sourcePath: string,
+  targetPath: string
+): Promise<MoveResult> {
+  if (!isTauri) {
+    await new Promise((r) => setTimeout(r, 800));
+    return {
+      source_path: sourcePath,
+      target_path: targetPath,
+      bytes_moved: 4_100_000_000,
+      files_copied: 1420,
+      backup_trashed: true,
+    };
+  }
+  return await invoke<MoveResult>('move_folder_to_drive', { sourcePath, targetPath });
+}
+
 export async function apiStartScan(path: string, mode = 'quick'): Promise<ScanResult> {
   if (!isTauri) {
-    // Simulated browser response
-    await new Promise((r) => setTimeout(r, 1200));
+    await new Promise((r) => setTimeout(r, 800));
     return {
       scan_id: 'mock-scan-1',
       entries: [
-        { path: `${path}/src`, is_dir: true, is_symlink: false, size_bytes: 4096, is_protected: false },
-        { path: `${path}/node_modules`, is_dir: true, is_symlink: false, size_bytes: 450_000_000, is_protected: false },
         { path: `${path}/target`, is_dir: true, is_symlink: false, size_bytes: 1_200_000_000, is_protected: false },
+        { path: `${path}/node_modules`, is_dir: true, is_symlink: false, size_bytes: 450_000_000, is_protected: false },
+        { path: `${path}/src`, is_dir: true, is_symlink: false, size_bytes: 240_000, is_protected: false },
       ],
       total_files: 1420,
-      total_bytes: 1_650_000_000,
+      total_bytes: 1_650_240_000,
       skipped_count: 3,
       error_count: 0,
     };
@@ -85,26 +304,26 @@ export async function apiListSuggestions(): Promise<Suggestion[]> {
   if (!isTauri) {
     return [
       {
-        id: 'sug-1',
-        title: 'Node.js Dependencies',
-        path: '/mnt/hdd/Projects/Cleora/node_modules',
-        category: 'node',
-        risk: 'r2_moderate',
-        logical_bytes: 450_000_000,
-        explanation: 'Installed node_modules packages for development dependencies',
-        rebuild_hint: 'Reinstallable with `pnpm install`. Requires network connectivity.',
-        evidence: ["Matches 'node_modules' with package.json present"],
-      },
-      {
         id: 'sug-2',
-        title: 'Rust Build Output',
+        title: 'Rust Build Output (Cleora)',
         path: '/mnt/hdd/Projects/Cleora/target',
         category: 'rust',
         risk: 'r2_moderate',
         logical_bytes: 1_200_000_000,
-        explanation: 'Compiled binaries and intermediate object files from cargo build',
-        rebuild_hint: 'Rebuildable with `cargo build`. Takes CPU time.',
+        explanation: "Rust Build Output inside 'Cleora' — safe to remove and re-create when needed.",
+        rebuild_hint: 'Rebuildable with `cargo build`. Recompilation takes time.',
         evidence: ["Matches 'target' with Cargo.toml present"],
+      },
+      {
+        id: 'sug-1',
+        title: 'Node.js Dependencies (Cleora)',
+        path: '/mnt/hdd/Projects/Cleora/node_modules',
+        category: 'node',
+        risk: 'r2_moderate',
+        logical_bytes: 450_000_000,
+        explanation: "Node.js Dependencies inside 'Cleora' — safe to remove and re-create when needed.",
+        rebuild_hint: 'Reinstallable with `pnpm install`. Requires network connectivity.',
+        evidence: ["Matches 'node_modules' with package.json present"],
       },
     ];
   }
@@ -115,13 +334,13 @@ export async function apiListDuplicates(): Promise<DuplicateGroup[]> {
   if (!isTauri) {
     return [
       {
-        digest: 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855',
-        size_bytes: 124_000_000,
+        digest: 'a8f5f167f44f4964e6c998dee827110c',
+        size_bytes: 52_428_800,
         file_paths: [
-          '/mnt/hdd/Downloads/dataset_v1.tar.gz',
-          '/mnt/hdd/Backups/dataset_v1.tar.gz',
+          '/home/awab/Downloads/dataset_archive.tar.gz',
+          '/home/awab/Desktop/dataset_archive_copy.tar.gz',
         ],
-        primary_copy_to_keep: '/mnt/hdd/Backups/dataset_v1.tar.gz',
+        primary_copy_to_keep: '/home/awab/Downloads/dataset_archive.tar.gz',
       },
     ];
   }
@@ -130,13 +349,13 @@ export async function apiListDuplicates(): Promise<DuplicateGroup[]> {
 
 export async function apiPreviewCleanupPlan(items: PlanItem[]): Promise<CleanupPlan> {
   if (!isTauri) {
-    const total = items.reduce((acc, i) => acc + i.size_bytes, 0);
+    const total = items.reduce((a, b) => a + b.size_bytes, 0);
     return {
-      plan_id: 'mock-plan-1',
+      plan_id: 'mock-plan',
       items,
+      deduplicated_items_count: items.length,
       total_logical_bytes: total,
-      estimated_reclaimable_bytes: total,
-      blocked_items: [],
+      requires_confirmation: true,
     };
   }
   return await invoke<CleanupPlan>('preview_cleanup_plan', { items });
@@ -144,10 +363,10 @@ export async function apiPreviewCleanupPlan(items: PlanItem[]): Promise<CleanupP
 
 export async function apiExecuteCleanupPlan(items: PlanItem[]): Promise<CleanupExecutionSummary> {
   if (!isTauri) {
+    await new Promise((r) => setTimeout(r, 800));
     return {
-      operation_id: 'mock-op-1',
+      operation_id: 'mock-op',
       items: items.map((i) => ({
-        candidate_id: i.candidate_id,
         original_path: i.path,
         trash_path: `/home/user/.local/share/Trash/files/${i.candidate_id}`,
         size_bytes: i.size_bytes,
@@ -162,7 +381,11 @@ export async function apiExecuteCleanupPlan(items: PlanItem[]): Promise<CleanupE
   return await invoke<CleanupExecutionSummary>('execute_cleanup_plan', { items });
 }
 
-export async function apiRestoreItem(source: string, target: string, allowAlternative = true): Promise<string> {
+export async function apiRestoreItem(
+  source: string,
+  target: string,
+  allowAlternative = true
+): Promise<string> {
   if (!isTauri) return target;
   return await invoke<string>('restore_item', { source, target, allowAlternative });
 }
@@ -175,15 +398,17 @@ export async function apiListSoftware(): Promise<InstalledSoftware[]> {
         display_name: 'Firefox Web Browser',
         publisher: 'Mozilla Corporation',
         version: '135.0',
-        source: 'desktop_entry',
+        source: 'Flatpak',
         uninstall_supported: true,
+        estimated_size_bytes: 285_000_000,
+        uninstall_command: 'flatpak uninstall org.mozilla.firefox',
       },
       {
         id: 'com.visualstudio.code',
         display_name: 'Visual Studio Code',
         publisher: 'Microsoft',
         version: '1.97.2',
-        source: 'desktop_entry',
+        source: 'System Package',
         uninstall_supported: true,
       },
     ];
@@ -237,5 +462,3 @@ export async function apiGetHistory(): Promise<HistoryData> {
   }
   return await invoke<HistoryData>('get_history');
 }
-
-

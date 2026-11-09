@@ -1,0 +1,24 @@
+[package]
+name = "cleora-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+cleora-policy.workspace = true
+cleora-platform.workspace = true
+cleora-db.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+tokio.workspace = true
+blake3.workspace = true
+walkdir.workspace = true
+chrono.workspace = true
+uuid.workspace = true
+
+[dev-dependencies]
+proptest.workspace = true
+tempfile = "3.17"
+

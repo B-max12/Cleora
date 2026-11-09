@@ -13,9 +13,9 @@ export const OnboardingPage: React.FC = () => {
           <div className="w-14 h-14 rounded-2xl bg-accent/15 border border-accent/30 text-accent flex items-center justify-center mx-auto">
             <HardDrive className="w-8 h-8" />
           </div>
-          <h1 className="text-2xl font-bold tracking-tight text-text">HeadCleaner</h1>
+          <h1 className="text-2xl font-bold tracking-tight text-text">Cleora</h1>
           <p className="text-sm text-text-muted">
-            Storage intelligence, without the guesswork.
+            See what fills your disk — and clean it up safely.
           </p>
         </div>
 
