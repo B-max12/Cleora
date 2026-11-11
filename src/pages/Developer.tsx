@@ -1,6 +1,6 @@
 import React from 'react';
 import { useAppStore } from '../stores/appStore';
-import { formatBytes } from '../lib/format/bytes';
+import { formatBytes, cleanDisplayText } from '../lib/format/bytes';
 import { Code2, GitBranch, ArrowRight, ShieldCheck } from 'lucide-react';
 
 export const DeveloperPage: React.FC = () => {
@@ -11,18 +11,18 @@ export const DeveloperPage: React.FC = () => {
   );
 
   return (
-    <div className="p-8 max-w-5xl mx-auto space-y-8 select-none">
+    <div className="p-6 md:p-8 max-w-5xl mx-auto space-y-8 select-none">
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-text">Developer Project Cleanup</h1>
           <p className="text-sm text-text-muted mt-1">
-            Detect build caches, object files, and external package directories across polyglot ecosystems.
+            Detect build caches, object files, and external package directories across programming ecosystems.
           </p>
         </div>
         {selectedPlanItems.length > 0 && (
           <button
             onClick={() => setActiveView('review_plan')}
-            className="flex items-center gap-2 px-4 py-2 rounded-card bg-accent text-accent-contrast font-medium text-xs shadow hover:opacity-90"
+            className="flex items-center gap-2 px-4 py-2 rounded-card bg-accent text-accent-contrast font-medium text-xs shadow hover:opacity-90 cursor-pointer"
           >
             <span>Review Plan ({selectedPlanItems.length})</span>
             <ArrowRight className="w-4 h-4" />
@@ -36,7 +36,7 @@ export const DeveloperPage: React.FC = () => {
         <div className="text-xs text-text-muted space-y-1">
           <strong className="text-text font-semibold">Source Code Protection Active:</strong>
           <p>
-            Directories like `src/`, `lib/`, `tests/`, and `.git` are unconditionally protected. Only generated artifacts (`target/`, `node_modules/`, `__pycache__/`) are offered for cleanup review.
+            Source code folders and Git repositories are unconditionally protected. Only generated build outputs and dependency caches are offered for cleanup review.
           </p>
         </div>
       </div>
@@ -59,18 +59,22 @@ export const DeveloperPage: React.FC = () => {
               >
                 <div className="space-y-2">
                   <div className="flex items-center justify-between">
-                    <span className="text-[11px] font-bold uppercase tracking-wider text-accent bg-accent/10 px-2 py-0.5 rounded-full">
-                      {cand.category}
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-accent bg-accent/10 px-2 py-0.5 rounded-md">
+                      {cleanDisplayText(cand.category)}
                     </span>
                     <span className="text-xs font-bold text-text">
                       {formatBytes(cand.logical_bytes)}
                     </span>
                   </div>
-                  <h3 className="text-sm font-bold text-text">{cand.title}</h3>
-                  <div className="font-mono text-[11px] text-text-muted truncate">
+                  <h3 className="text-sm font-bold text-text">
+                    {cleanDisplayText(cand.title)}
+                  </h3>
+                  <div className="font-mono text-[11px] text-text-muted break-all">
                     {cand.path}
                   </div>
-                  <p className="text-xs text-text-muted">{cand.rebuild_hint}</p>
+                  <p className="text-xs text-text-muted">
+                    {cleanDisplayText(cand.rebuild_hint)}
+                  </p>
                 </div>
 
                 <div className="pt-3 border-t border-border flex items-center justify-between">
@@ -89,7 +93,7 @@ export const DeveloperPage: React.FC = () => {
                         action: 'trash',
                       })
                     }
-                    className={`px-3 py-1.5 rounded-input text-xs font-medium transition-colors ${
+                    className={`px-3 py-1.5 rounded-input text-xs font-medium transition-colors cursor-pointer ${
                       isSelected
                         ? 'bg-accent text-accent-contrast'
                         : 'bg-surface-raised border border-border text-text hover:bg-border'

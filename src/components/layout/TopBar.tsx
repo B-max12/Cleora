@@ -36,20 +36,20 @@ export const TopBar: React.FC = () => {
   }, []);
 
   const titleMap: Record<string, string> = {
-    overview: 'Home & System Space Audit',
+    overview: 'Home and System Space Audit',
     analyze: 'Scan Specific Folder',
-    scan_progress: 'Scanning Storage...',
-    explorer: 'Storage Map & Folder Sizes',
-    recommendations: 'Clean Up Hub — Safe Actions & Caches',
+    scan_progress: 'Scanning Storage',
+    explorer: 'Storage Map and Folder Sizes',
+    recommendations: 'Clean Up Hub for Safe Actions and Caches',
     duplicates: 'Duplicate Files Finder',
     developer: 'Developer Project Caches',
-    applications: 'Restore, History & Applications',
+    applications: 'Desktop Installed Software Audit and Uninstaller',
     review_plan: 'Review Trash Plan',
     action_progress: 'Cleanup Summary',
-    recovery: 'Restore, History & Applications',
-    history: 'Restore, History & Applications',
-    settings: 'Settings & Scheduled Cleanup',
-    help: 'Help & Storage Guide',
+    recovery: 'Restore Files and History',
+    history: 'Restore Files and History',
+    settings: 'Settings and Scheduled Cleanup',
+    help: 'Help and Storage Guide',
     onboarding: 'Welcome to Cleora',
   };
 
@@ -59,7 +59,7 @@ export const TopBar: React.FC = () => {
         <h2 className="text-sm font-semibold text-text truncate">
           {titleMap[activeView] || 'Cleora'}
         </h2>
-        <span className="text-xs text-text-muted px-2.5 py-0.5 rounded-full bg-surface-raised border border-border hidden sm:flex items-center gap-1.5 whitespace-nowrap shrink-0">
+        <span className="text-xs text-text-muted px-2.5 py-0.5 rounded-md bg-surface-raised border border-border hidden sm:flex items-center gap-1.5 whitespace-nowrap shrink-0">
           <ShieldCheck className="w-3.5 h-3.5 text-success shrink-0" />
           <span>Safe Mode Active</span>
         </span>
@@ -67,7 +67,7 @@ export const TopBar: React.FC = () => {
           <button
             type="button"
             onClick={() => setActiveView('overview')}
-            className="text-xs text-danger font-semibold px-2.5 py-0.5 rounded-full bg-danger/10 border border-danger/30 flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
+            className="text-xs text-danger font-semibold px-2.5 py-0.5 rounded-md bg-danger/10 border border-danger/30 flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
           >
             <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
             <span>
@@ -98,7 +98,7 @@ export const TopBar: React.FC = () => {
             className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-input bg-accent text-accent-contrast text-xs font-semibold shadow-sm hover:opacity-90 transition-opacity whitespace-nowrap shrink-0 cursor-pointer"
           >
             <FolderSearch className="w-3.5 h-3.5 shrink-0" />
-            <span>Scan Folder...</span>
+            <span>Scan Folder</span>
           </button>
         )}
 

@@ -5,12 +5,13 @@ import {
   apiListSuggestions,
   apiListDuplicates,
   apiGetSystemAudit,
+  apiListSoftware,
   apiRunToolAction,
   apiMoveFolderToDrive,
   apiUndoMoveFolder,
   apiRevealPath,
 } from '../lib/ipc/commands';
-import { formatBytes } from '../lib/format/bytes';
+import { formatBytes, cleanDisplayText } from '../lib/format/bytes';
 import { StorageRing, type StorageSegment } from '../components/charts/StorageRing';
 import { ConfirmActionModal } from '../components/common/ConfirmActionModal';
 import {
@@ -36,6 +37,7 @@ import {
   CheckSquare,
   Square,
   Clock,
+  Layers,
 } from 'lucide-react';
 
 export const OverviewPage: React.FC = () => {
@@ -48,6 +50,8 @@ export const OverviewPage: React.FC = () => {
     setDuplicates,
     auditReport,
     setAuditReport,
+    installedSoftware,
+    setInstalledSoftware,
     selectedScanPath,
     setSelectedScanPath,
     selectedPlanItems,
@@ -85,16 +89,18 @@ export const OverviewPage: React.FC = () => {
   const loadData = async (forceRefresh = false) => {
     setLoading(true);
     try {
-      const [vols, sugs, dups, audit] = await Promise.all([
+      const [vols, sugs, dups, audit, apps] = await Promise.all([
         apiListVolumes(),
         apiListSuggestions(),
         apiListDuplicates(),
         apiGetSystemAudit(selectedScanPath || undefined, forceRefresh),
+        apiListSoftware(),
       ]);
       setVolumes(vols);
       setSuggestions(sugs);
       setDuplicates(dups);
       setAuditReport(audit);
+      setInstalledSoftware(apps);
     } finally {
       setLoading(false);
     }
@@ -110,7 +116,7 @@ export const OverviewPage: React.FC = () => {
       setCopiedId(id);
       setTimeout(() => setCopiedId(null), 2000);
     } catch {
-      // Fallback
+      // ignore
     }
   };
 
@@ -122,16 +128,16 @@ export const OverviewPage: React.FC = () => {
       setActionBanner({
         type: res.succeeded ? 'success' : 'error',
         title: res.succeeded
-          ? `${label} completed (${formatBytes(res.bytes_freed)} reclaimed)`
-          : `${label} finished with notice`,
-        detail: res.stdout || res.stderr || `Command: ${res.command_display}`,
+          ? `${cleanDisplayText(label)} completed (${formatBytes(res.bytes_freed)} reclaimed)`
+          : `${cleanDisplayText(label)} finished with notice`,
+        detail: cleanDisplayText(res.stdout || res.stderr || res.command_display),
       });
       await loadData(true);
     } catch (err: any) {
       setActionBanner({
         type: 'error',
-        title: `Could not run ${label}`,
-        detail: err?.toString() || 'Execution error',
+        title: `Could not run ${cleanDisplayText(label)}`,
+        detail: cleanDisplayText(err?.toString() || 'Execution error'),
       });
     } finally {
       setRunningActionId(null);
@@ -160,7 +166,9 @@ export const OverviewPage: React.FC = () => {
         if (!hog.action_id) continue;
         const res = await apiRunToolAction(hog.action_id);
         totalReclaimed += res.bytes_freed;
-        notes.push(`${hog.location}: ${res.stdout || (res.succeeded ? 'Done' : res.stderr)}`);
+        notes.push(
+          `${hog.location}: ${cleanDisplayText(res.stdout || (res.succeeded ? 'Done' : res.stderr))}`
+        );
       }
       await loadData(true);
       const freshVols = await apiListVolumes();
@@ -171,18 +179,18 @@ export const OverviewPage: React.FC = () => {
 
       setActionBanner({
         type: 'success',
-        title: `Freed ${formatBytes(totalReclaimed)} — Free space: ${formatBytes(
+        title: `Freed ${formatBytes(totalReclaimed)}. Free space went from ${formatBytes(
           freeBefore
-        )} → ${formatBytes(Math.max(freeAfter, freeBefore))}`,
+        )} to ${formatBytes(Math.max(freeAfter, freeBefore))}`,
         detail:
-          notes.join(' • ') ||
-          'Cleaned user caches and unused runtimes. (Items moved to Trash free disk capacity once Trash is emptied.)',
+          notes.join(' | ') ||
+          'Cleaned user caches and unused runtimes. Items moved to Trash free disk capacity once Trash is emptied.',
       });
     } catch (err: any) {
       setActionBanner({
         type: 'error',
-        title: 'Quick Win encountered an issue',
-        detail: err?.toString() || 'Error running batch actions',
+        title: 'Quick cleanup encountered an issue',
+        detail: cleanDisplayText(err?.toString() || 'Error running batch actions'),
       });
     } finally {
       setRunningActionId(null);
@@ -190,16 +198,17 @@ export const OverviewPage: React.FC = () => {
   };
 
   const requestMoveFolder = (sourcePath: string, targetPath: string, label: string) => {
+    const cleanLabel = cleanDisplayText(label);
     setConfirmModal({
       isOpen: true,
-      title: `Move & Symlink: ${label}`,
-      description: `Move "${sourcePath}" to "${targetPath}" and replace the original path with a transparent symbolic link?`,
+      title: `Move and Symlink ${cleanLabel}`,
+      description: `Move ${sourcePath} to ${targetPath} and replace the original path with a transparent symbolic link?`,
       details: [
         `Source: ${sourcePath}`,
         `Destination: ${targetPath}`,
-        `Link: ${sourcePath} -> ${targetPath}`,
+        `Symbolic Link: ${sourcePath} to ${targetPath}`,
       ],
-      confirmLabel: 'Move & Symlink Now',
+      confirmLabel: 'Move and Symlink Now',
       onConfirm: async () => {
         setConfirmModal((prev) => ({ ...prev, isOpen: false }));
         setMovingSource(sourcePath);
@@ -208,15 +217,15 @@ export const OverviewPage: React.FC = () => {
           const res = await apiMoveFolderToDrive(sourcePath, targetPath);
           setActionBanner({
             type: 'success',
-            title: `Moved ${label} to secondary drive (${formatBytes(res.bytes_moved)})`,
-            detail: `${res.source_path} is now a symlink → ${res.target_path}`,
+            title: `Moved ${cleanLabel} to secondary drive (${formatBytes(res.bytes_moved)})`,
+            detail: `${res.source_path} is now linked to ${res.target_path}`,
           });
           await loadData(true);
         } catch (err: any) {
           setActionBanner({
             type: 'error',
-            title: `Failed to move ${label}`,
-            detail: err?.toString() || 'Move error',
+            title: `Failed to move ${cleanLabel}`,
+            detail: cleanDisplayText(err?.toString() || 'Move error'),
           });
         } finally {
           setMovingSource(null);
@@ -226,10 +235,11 @@ export const OverviewPage: React.FC = () => {
   };
 
   const requestUndoMoveFolder = (symlinkPath: string, targetPath: string, label: string) => {
+    const cleanLabel = cleanDisplayText(label);
     setConfirmModal({
       isOpen: true,
-      title: `Undo Symlink Move: ${label}`,
-      description: `Copy "${targetPath}" back to "${symlinkPath}" and remove the symbolic link?`,
+      title: `Undo Symlink Move for ${cleanLabel}`,
+      description: `Copy ${targetPath} back to ${symlinkPath} and remove the symbolic link?`,
       details: [`Restore from: ${targetPath}`, `Restore to: ${symlinkPath}`],
       confirmLabel: 'Restore Original Folder',
       onConfirm: async () => {
@@ -240,15 +250,15 @@ export const OverviewPage: React.FC = () => {
           const res = await apiUndoMoveFolder(symlinkPath);
           setActionBanner({
             type: 'success',
-            title: `Restored ${label} to home directory (${formatBytes(res.bytes_moved)})`,
+            title: `Restored ${cleanLabel} to home directory (${formatBytes(res.bytes_moved)})`,
             detail: `${res.target_path} is now a regular directory again.`,
           });
           await loadData(true);
         } catch (err: any) {
           setActionBanner({
             type: 'error',
-            title: `Failed to restore ${label}`,
-            detail: err?.toString() || 'Restore error',
+            title: `Failed to restore ${cleanLabel}`,
+            detail: cleanDisplayText(err?.toString() || 'Restore error'),
           });
         } finally {
           setMovingSource(null);
@@ -269,7 +279,7 @@ export const OverviewPage: React.FC = () => {
   );
 
   return (
-    <div className="p-8 max-w-6xl mx-auto space-y-8 select-none">
+    <div className="p-6 md:p-8 max-w-6xl mx-auto space-y-8 select-none">
       {/* Hero Header */}
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
@@ -277,15 +287,19 @@ export const OverviewPage: React.FC = () => {
             See what is filling your computer
           </h1>
           <p className="text-sm text-text-muted mt-1 max-w-2xl">
-            Plain-English breakdown of your biggest space users, 1-click safe cache cleanups, Desktop & Downloads inspector, and secondary drive offload.
+            Plain English breakdown of your biggest space users, one click safe cache cleanups, Desktop and Downloads inspector, and installed software uninstaller.
           </p>
         </div>
-        <div className="flex items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2.5">
           {auditReport?.generated_at && (
             <span className="text-[11px] text-text-muted flex items-center gap-1 mr-1">
               <Clock className="w-3 h-3" />
               <span>
-                Checked {new Date(auditReport.generated_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                Checked{' '}
+                {new Date(auditReport.generated_at).toLocaleTimeString([], {
+                  hour: '2-digit',
+                  minute: '2-digit',
+                })}
               </span>
             </span>
           )}
@@ -318,15 +332,15 @@ export const OverviewPage: React.FC = () => {
               : 'bg-warning/10 border-warning/30 text-text'
           }`}
         >
-          <div className="flex items-start gap-2.5">
+          <div className="flex items-start gap-2.5 min-w-0">
             {actionBanner.type === 'success' ? (
               <CheckCircle2 className="w-4 h-4 text-success shrink-0 mt-0.5" />
             ) : (
               <AlertCircle className="w-4 h-4 text-warning shrink-0 mt-0.5" />
             )}
-            <div className="space-y-1">
+            <div className="space-y-1 min-w-0">
               <div className="font-semibold">{actionBanner.title}</div>
-              <div className="text-text-muted font-mono text-[11px] whitespace-pre-wrap">
+              <div className="text-text-muted font-mono text-[11px] whitespace-pre-wrap break-words">
                 {actionBanner.detail}
               </div>
             </div>
@@ -334,7 +348,7 @@ export const OverviewPage: React.FC = () => {
           <button
             type="button"
             onClick={() => setActionBanner(null)}
-            className="text-text-muted hover:text-text text-xs px-2 py-0.5 cursor-pointer"
+            className="text-text-muted hover:text-text text-xs px-2 py-0.5 shrink-0 cursor-pointer"
           >
             Dismiss
           </button>
@@ -352,19 +366,19 @@ export const OverviewPage: React.FC = () => {
               <div>
                 <div className="flex items-center gap-2 flex-wrap">
                   <h2 className="text-base font-bold text-text">
-                    Free Up Space — Safe 1-Click Recovery
+                    Free Up Space Safe One Click Recovery
                   </h2>
-                  <span className="text-xs font-bold px-2.5 py-0.5 rounded-full bg-success/15 text-success border border-success/30">
-                    ~{formatBytes(quickWinBytes)} reclaimable now
+                  <span className="text-xs font-bold px-2.5 py-0.5 rounded-md bg-success/15 text-success border border-success/30 whitespace-nowrap">
+                    {formatBytes(quickWinBytes)} reclaimable now
                   </span>
                 </div>
                 <p className="text-xs text-text-muted mt-1">
-                  Safely cleans Gradle, Cargo, npm, Dart/Pub, unused Flatpak runtimes, and browser/tool caches without touching your personal files or source code.
+                  Safely cleans Gradle, Cargo, npm, Dart and Pub, unused Flatpak runtimes, and browser or tool caches without touching your personal files or source code.
                 </p>
               </div>
             </div>
 
-            <div className="flex items-center gap-2.5">
+            <div className="flex flex-wrap items-center gap-2.5">
               <button
                 type="button"
                 onClick={() => setShowQuickScript((prev) => !prev)}
@@ -393,7 +407,7 @@ export const OverviewPage: React.FC = () => {
             <div className="p-4 rounded-input bg-surface-raised border border-border space-y-2">
               <div className="flex items-center justify-between text-xs">
                 <span className="font-semibold text-text">
-                  Copy & paste into your terminal for full system + root cache cleanup:
+                  Copy and paste into your terminal for full system and root cache cleanup:
                 </span>
                 <button
                   type="button"
@@ -403,7 +417,7 @@ export const OverviewPage: React.FC = () => {
                   {copiedId === 'quick-script' ? (
                     <>
                       <Check className="w-3.5 h-3.5 text-success" />
-                      <span className="text-success">Copied!</span>
+                      <span className="text-success">Copied</span>
                     </>
                   ) : (
                     <>
@@ -421,140 +435,206 @@ export const OverviewPage: React.FC = () => {
         </div>
       )}
 
-      {/* Biggest Space Users Table (Matches Page 1 of User PDF) */}
+      {/* Biggest Space Users List (Responsive, No Overlapping or Clipping) */}
       <div className="space-y-3">
         <div className="flex items-center justify-between">
           <div>
             <h2 className="text-base font-bold text-text">Biggest Space Users on Your System</h2>
             <p className="text-xs text-text-muted">
-              Sorted largest-first with plain-English explanations and safe actions.
+              Sorted largest first with plain English explanations and safe one click actions.
             </p>
           </div>
           <span className="text-xs text-text-muted">{spaceHogs.length} locations found</span>
         </div>
 
-        <div className="rounded-card border border-border bg-surface overflow-hidden">
-          <table className="w-full text-left text-xs border-collapse">
-            <thead>
-              <tr className="border-b border-border bg-surface-raised/60 text-text-muted font-semibold">
-                <th className="py-3 px-4">Location</th>
-                <th className="py-3 px-4 w-28 text-right">Size</th>
-                <th className="py-3 px-4">What it is</th>
-                <th className="py-3 px-4 w-48">Safety</th>
-                <th className="py-3 px-4 w-56 text-right">Action</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-border/60">
-              {spaceHogs.map((hog) => {
-                const isRunning = runningActionId === hog.action_id;
-                const firstCmd = hog.commands[0] || '';
+        <div className="rounded-card border border-border bg-surface divide-y divide-border/60 overflow-hidden">
+          {spaceHogs.map((hog) => {
+            const isRunning = runningActionId === hog.action_id;
+            const firstCmd = hog.commands[0] || '';
 
-                return (
-                  <tr key={hog.id} className="hover:bg-surface-raised/30 transition-colors">
-                    <td className="py-3 px-4">
-                      <div className="font-mono font-semibold text-xs text-text">
-                        {hog.location}
-                      </div>
-                    </td>
-                    <td className="py-3 px-4 text-right font-bold text-sm text-text whitespace-nowrap">
-                      {formatBytes(hog.size_bytes)}
-                    </td>
-                    <td className="py-3 px-4 text-text-muted leading-relaxed">
-                      <div>{hog.what_it_is}</div>
-                      {firstCmd && (
-                        <div className="mt-1 font-mono text-[10px] text-accent bg-accent/5 border border-accent/20 rounded px-2 py-0.5 inline-block">
-                          {firstCmd}
-                        </div>
-                      )}
-                    </td>
-                    <td className="py-3 px-4">
-                      <span
-                        className={`inline-flex text-[10px] font-semibold px-2 py-0.5 rounded-full border ${
-                          hog.tier === 'immediate'
-                            ? 'bg-success/10 text-success border-success/30'
-                            : hog.tier === 'medium_term'
-                            ? 'bg-accent/10 text-accent border-accent/30'
-                            : 'bg-warning/10 text-warning border-warning/30'
-                        }`}
-                      >
-                        {hog.safety_badge}
+            return (
+              <div
+                key={hog.id}
+                className="p-4 hover:bg-surface-raised/30 transition-colors flex flex-col md:flex-row md:items-center justify-between gap-4"
+              >
+                {/* Left Side: Path, Badges, and Description */}
+                <div className="min-w-0 flex-1 space-y-1.5">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="font-mono font-bold text-xs text-text break-all">
+                      {hog.location}
+                    </span>
+                    <span
+                      className={`inline-flex items-center text-[10px] font-semibold px-2.5 py-0.5 rounded-md border whitespace-nowrap shrink-0 ${
+                        hog.tier === 'immediate'
+                          ? 'bg-success/10 text-success border-success/30'
+                          : hog.tier === 'medium_term'
+                          ? 'bg-accent/10 text-accent border-accent/30'
+                          : 'bg-warning/10 text-warning border-warning/30'
+                      }`}
+                    >
+                      {cleanDisplayText(hog.safety_badge)}
+                    </span>
+                    {hog.requires_root && (
+                      <span className="inline-flex items-center text-[10px] font-semibold px-2 py-0.5 rounded-md bg-warning/15 text-warning border border-warning/30 whitespace-nowrap shrink-0">
+                        Admin Prompt
                       </span>
-                    </td>
-                    <td className="py-3 px-4 text-right whitespace-nowrap">
-                      <div className="inline-flex items-center gap-1.5 justify-end">
-                        {hog.action_id && (
-                          <button
-                            type="button"
-                            disabled={runningActionId !== null}
-                            onClick={() =>
-                              handleRunAction(
-                                hog.action_id!,
-                                hog.action_label || hog.location
-                              )
-                            }
-                            className="px-2.5 py-1.5 rounded-input bg-accent text-accent-contrast font-semibold text-[11px] hover:opacity-90 transition-opacity disabled:opacity-50 inline-flex items-center gap-1 cursor-pointer"
-                          >
-                            {isRunning && <Loader2 className="w-3 h-3 animate-spin" />}
-                            <span>{hog.action_label || 'Clean'}</span>
-                          </button>
+                    )}
+                  </div>
+                  <p className="text-xs text-text-muted leading-relaxed">
+                    {cleanDisplayText(hog.what_it_is)}
+                  </p>
+                </div>
+
+                {/* Right Side: Size and Action Buttons (Never clipped) */}
+                <div className="flex items-center justify-between md:justify-end gap-3 shrink-0 flex-wrap">
+                  <div className="text-left md:text-right min-w-[80px]">
+                    <div className="font-bold text-sm text-text whitespace-nowrap">
+                      {formatBytes(hog.size_bytes)}
+                    </div>
+                    {hog.estimated_reclaim_bytes > 0 && (
+                      <span className="text-[10px] text-success font-medium block whitespace-nowrap">
+                        {formatBytes(hog.estimated_reclaim_bytes)} reclaimable
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    {hog.action_id && (
+                      <button
+                        type="button"
+                        disabled={runningActionId !== null}
+                        onClick={() =>
+                          handleRunAction(
+                            hog.action_id!,
+                            hog.action_label || hog.location
+                          )
+                        }
+                        className="px-3 py-1.5 rounded-input bg-accent text-accent-contrast font-semibold text-xs hover:opacity-90 transition-opacity disabled:opacity-50 inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
+                      >
+                        {isRunning && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                        <span>{cleanDisplayText(hog.action_label || 'Clean')}</span>
+                      </button>
+                    )}
+                    {hog.tier === 'inspect' && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSelectedScanPath(hog.location);
+                          setActiveView('analyze');
+                        }}
+                        className="px-2.5 py-1.5 rounded-input bg-surface-raised border border-border hover:bg-border text-text font-medium text-xs inline-flex items-center gap-1 whitespace-nowrap cursor-pointer"
+                      >
+                        <FolderSearch className="w-3.5 h-3.5 text-accent" />
+                        <span>Scan</span>
+                      </button>
+                    )}
+                    {firstCmd && (
+                      <button
+                        type="button"
+                        title="Copy terminal command"
+                        onClick={() => handleCopyText(hog.id, firstCmd)}
+                        className="px-2.5 py-1.5 rounded-input bg-surface-raised border border-border hover:bg-border text-text-muted hover:text-text text-xs inline-flex items-center gap-1 whitespace-nowrap cursor-pointer"
+                      >
+                        {copiedId === hog.id ? (
+                          <Check className="w-3.5 h-3.5 text-success" />
+                        ) : (
+                          <Copy className="w-3.5 h-3.5" />
                         )}
-                        {firstCmd && (
-                          <button
-                            type="button"
-                            title={`Copy command: ${firstCmd}`}
-                            onClick={() => handleCopyText(hog.id, firstCmd)}
-                            className="px-2 py-1.5 rounded-input bg-surface-raised border border-border hover:bg-border text-text-muted hover:text-text text-[11px] inline-flex items-center gap-1 cursor-pointer"
-                          >
-                            {copiedId === hog.id ? (
-                              <Check className="w-3 h-3 text-success" />
-                            ) : (
-                              <Copy className="w-3 h-3" />
-                            )}
-                            <span>{copiedId === hog.id ? 'Copied' : 'Cmd'}</span>
-                          </button>
-                        )}
-                        {hog.tier === 'inspect' && (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setSelectedScanPath(hog.location);
-                              setActiveView('analyze');
-                            }}
-                            className="px-2.5 py-1.5 rounded-input bg-surface-raised border border-border hover:bg-border text-text font-medium text-[11px] inline-flex items-center gap-1 cursor-pointer"
-                          >
-                            <FolderSearch className="w-3 h-3 text-accent" />
-                            <span>Scan</span>
-                          </button>
-                        )}
-                        <button
-                          type="button"
-                          title="Open in File Manager"
-                          onClick={() => apiRevealPath(hog.location)}
-                          className="p-1.5 rounded-input bg-surface-raised border border-border hover:bg-border text-text-muted hover:text-accent cursor-pointer"
-                        >
-                          <ExternalLink className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
+                        <span>{copiedId === hog.id ? 'Copied' : 'Copy Cmd'}</span>
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      title="Open in File Manager"
+                      onClick={() => apiRevealPath(hog.location)}
+                      className="p-1.5 rounded-input bg-surface-raised border border-border hover:bg-border text-text-muted hover:text-accent cursor-pointer"
+                    >
+                      <ExternalLink className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                </div>
+              </div>
+            );
+          })}
         </div>
       </div>
 
-      {/* Desktop & Downloads Helper (Inspect Largest Files, Old Installers & Untouched Items) */}
+      {/* Desktop Installed Software Audit & Uninstaller Summary */}
+      {installedSoftware.length > 0 && (
+        <div className="space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="text-base font-bold text-text flex items-center gap-2">
+                <Layers className="w-4 h-4 text-accent" />
+                <span>Desktop Installed Software Audit and Complete Uninstaller</span>
+              </h2>
+              <p className="text-xs text-text-muted">
+                Heaviest installed desktop apps including their hidden user config, cache, and sandbox data footprint.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setActiveView('applications')}
+              className="flex items-center gap-1.5 px-3.5 py-2 rounded-input bg-accent text-accent-contrast text-xs font-semibold shadow-sm hover:opacity-90 cursor-pointer"
+            >
+              <span>Audit All {installedSoftware.length} Installed Apps</span>
+              <ArrowRight className="w-3.5 h-3.5" />
+            </button>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            {installedSoftware.slice(0, 6).map((app) => (
+              <div
+                key={app.id}
+                className="p-4 rounded-card bg-surface border border-border flex items-center justify-between gap-3"
+              >
+                <div className="min-w-0 space-y-1">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="text-sm font-bold text-text truncate">
+                      {cleanDisplayText(app.display_name)}
+                    </span>
+                    <span className="text-[10px] font-semibold px-2 py-0.5 rounded-md bg-surface-raised border border-border text-text-muted whitespace-nowrap">
+                      {cleanDisplayText(app.source)}
+                    </span>
+                  </div>
+                  <div className="text-[11px] text-text-muted">
+                    App: {formatBytes(app.estimated_size_bytes || 0)} | User Data and Cache:{' '}
+                    {formatBytes(app.user_data_bytes)}
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2.5 shrink-0">
+                  <div className="text-right">
+                    <div className="text-sm font-bold text-accent whitespace-nowrap">
+                      {formatBytes(app.total_footprint_bytes)}
+                    </div>
+                    <span className="text-[10px] text-text-muted block">Total Footprint</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setActiveView('applications')}
+                    className="px-2.5 py-1.5 rounded-input bg-surface-raised border border-border hover:bg-border text-xs font-semibold text-text cursor-pointer"
+                  >
+                    Uninstall Guide
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* Desktop & Downloads Helper */}
       {desktopDownloads.length > 0 && (
         <div className="space-y-3">
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h2 className="text-base font-bold text-text flex items-center gap-2">
                 <FileArchive className="w-4 h-4 text-accent" />
-                <span>Desktop & Downloads Helper — Biggest Items & Old Installers</span>
+                <span>Desktop and Downloads Helper for Biggest Items and Old Installers</span>
               </h2>
               <p className="text-xs text-text-muted">
-                Check large folders, `.iso`/`.AppImage`/`.zip` archives, and files untouched for 6+ months. Select any item to move to OS Trash.
+                Check large folders, disk image or archive installers, and files untouched for 180 days or more. Select any item to move to OS Trash.
               </p>
             </div>
             {selectedPlanItems.length > 0 && (
@@ -568,99 +648,87 @@ export const OverviewPage: React.FC = () => {
             )}
           </div>
 
-          <div className="rounded-card border border-border bg-surface overflow-hidden">
-            <table className="w-full text-left text-xs border-collapse">
-              <thead>
-                <tr className="border-b border-border bg-surface-raised/60 text-text-muted font-semibold">
-                  <th className="py-2.5 px-4 w-10">Trash</th>
-                  <th className="py-2.5 px-4">Item</th>
-                  <th className="py-2.5 px-4 w-28">Location</th>
-                  <th className="py-2.5 px-4 w-36">Category</th>
-                  <th className="py-2.5 px-4 w-28 text-right">Size</th>
-                  <th className="py-2.5 px-4 w-16 text-center">Open</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border/60">
-                {desktopDownloads.slice(0, 10).map((item) => {
-                  const isSelected = selectedPlanItems.some((i) => i.path === item.path);
-                  return (
-                    <tr key={item.path} className="hover:bg-surface-raised/30 transition-colors">
-                      <td className="py-2.5 px-4">
-                        <button
-                          type="button"
-                          onClick={() =>
-                            togglePlanItem({
-                              candidate_id: item.path,
-                              path: item.path,
-                              size_bytes: item.size_bytes,
-                              is_dir: item.is_dir,
-                              risk_label: 'moderate',
-                              action: 'trash',
-                            })
-                          }
-                          className="text-text-muted hover:text-accent cursor-pointer"
-                        >
-                          {isSelected ? (
-                            <CheckSquare className="w-4 h-4 text-accent" />
-                          ) : (
-                            <Square className="w-4 h-4" />
-                          )}
-                        </button>
-                      </td>
-                      <td className="py-2.5 px-4">
-                        <div className="flex items-center gap-2">
-                          {item.is_dir ? (
-                            <Folder className="w-4 h-4 text-accent shrink-0" />
-                          ) : (
-                            <FileText className="w-4 h-4 text-text-muted shrink-0" />
-                          )}
-                          <span className="font-medium text-text truncate max-w-sm">
-                            {item.name}
-                          </span>
-                        </div>
-                      </td>
-                      <td className="py-2.5 px-4 text-text-muted">{item.parent_folder}</td>
-                      <td className="py-2.5 px-4">
-                        <span
-                          className={`text-[10px] font-semibold px-2 py-0.5 rounded-full border ${
-                            item.is_installer_or_archive
-                              ? 'bg-accent/10 text-accent border-accent/30'
-                              : item.days_untouched >= 180
-                              ? 'bg-warning/10 text-warning border-warning/30'
-                              : 'bg-surface-raised text-text-muted border-border'
-                          }`}
-                        >
-                          {item.badge}
-                        </span>
-                      </td>
-                      <td className="py-2.5 px-4 text-right font-bold text-text whitespace-nowrap">
-                        {formatBytes(item.size_bytes)}
-                      </td>
-                      <td className="py-2.5 px-4 text-center">
-                        <button
-                          type="button"
-                          onClick={() => apiRevealPath(item.path)}
-                          className="p-1 rounded text-text-muted hover:text-accent cursor-pointer"
-                        >
-                          <ExternalLink className="w-3.5 h-3.5" />
-                        </button>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+          <div className="rounded-card border border-border bg-surface divide-y divide-border/60 overflow-hidden">
+            {desktopDownloads.slice(0, 10).map((item) => {
+              const isSelected = selectedPlanItems.some((i) => i.path === item.path);
+              return (
+                <div
+                  key={item.path}
+                  className="p-3.5 hover:bg-surface-raised/30 transition-colors flex flex-wrap items-center justify-between gap-3 text-xs"
+                >
+                  <div className="flex items-center gap-3 min-w-0 flex-1">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        togglePlanItem({
+                          candidate_id: item.path,
+                          path: item.path,
+                          size_bytes: item.size_bytes,
+                          is_dir: item.is_dir,
+                          risk_label: 'moderate',
+                          action: 'trash',
+                        })
+                      }
+                      className="text-text-muted hover:text-accent shrink-0 cursor-pointer"
+                    >
+                      {isSelected ? (
+                        <CheckSquare className="w-4 h-4 text-accent" />
+                      ) : (
+                        <Square className="w-4 h-4" />
+                      )}
+                    </button>
+                    {item.is_dir ? (
+                      <Folder className="w-4 h-4 text-accent shrink-0" />
+                    ) : (
+                      <FileText className="w-4 h-4 text-text-muted shrink-0" />
+                    )}
+                    <div className="min-w-0 flex items-center gap-2 flex-wrap">
+                      <span className="font-medium text-text truncate max-w-sm">
+                        {cleanDisplayText(item.name)}
+                      </span>
+                      <span className="text-[10px] font-semibold px-2 py-0.5 rounded-md bg-surface-raised border border-border text-text-muted whitespace-nowrap">
+                        {cleanDisplayText(item.parent_folder)}
+                      </span>
+                      <span
+                        className={`text-[10px] font-semibold px-2 py-0.5 rounded-md border whitespace-nowrap ${
+                          item.is_installer_or_archive
+                            ? 'bg-accent/10 text-accent border-accent/30'
+                            : item.days_untouched >= 180
+                            ? 'bg-warning/10 text-warning border-warning/30'
+                            : 'bg-surface-raised text-text-muted border-border'
+                        }`}
+                      >
+                        {cleanDisplayText(item.badge)}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-3 shrink-0">
+                    <span className="font-bold text-text whitespace-nowrap">
+                      {formatBytes(item.size_bytes)}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => apiRevealPath(item.path)}
+                      className="p-1.5 rounded-input bg-surface-raised border border-border text-text-muted hover:text-accent cursor-pointer"
+                    >
+                      <ExternalLink className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
           </div>
         </div>
       )}
 
-      {/* Move Large Folders to Secondary Drives (Matches Pages 5–7 of User PDF) */}
+      {/* Move Large Folders to Secondary Drives */}
       {(moveSuggestions.length > 0 || existingSymlinks.length > 0) && (
         <div className="space-y-3">
           <div>
             <h2 className="text-base font-bold text-text flex items-center gap-2">
               <FolderSymlink className="w-4 h-4 text-accent" />
-              <span>Move Heavy Folders to Secondary Drive (Symlink Offload)</span>
+              <span>Move Heavy Folders to Secondary Drive</span>
             </h2>
             <p className="text-xs text-text-muted">
               Free up root partition space by moving heavy SDKs or caches to a larger drive and linking them transparently.
@@ -681,9 +749,11 @@ export const OverviewPage: React.FC = () => {
                   <div className="space-y-2">
                     <div className="flex items-start justify-between gap-2">
                       <div>
-                        <h3 className="text-sm font-bold text-text">{ms.title}</h3>
-                        <p className="text-[11px] font-mono text-text-muted">
-                          {ms.source_path} → {ms.target_path}
+                        <h3 className="text-sm font-bold text-text">
+                          {cleanDisplayText(ms.title)}
+                        </h3>
+                        <p className="text-[11px] font-mono text-text-muted break-all">
+                          {ms.source_path} to {ms.target_path}
                         </p>
                       </div>
                       <span className="text-sm font-bold text-accent whitespace-nowrap">
@@ -696,13 +766,9 @@ export const OverviewPage: React.FC = () => {
                       <strong className="text-success">{formatBytes(ms.target_free_bytes)}</strong>{' '}
                       free space available.
                     </p>
-
-                    <div className="p-2.5 rounded bg-surface-raised border border-border font-mono text-[10px] text-text-muted overflow-x-auto whitespace-pre-wrap">
-                      {cmdPreview}
-                    </div>
                   </div>
 
-                  <div className="flex items-center justify-between pt-2 border-t border-border">
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-border">
                     <button
                       type="button"
                       onClick={() => handleCopyText(copyKey, cmdPreview)}
@@ -716,7 +782,7 @@ export const OverviewPage: React.FC = () => {
                       ) : (
                         <>
                           <Copy className="w-3.5 h-3.5 text-text-muted" />
-                          <span>Copy mv + ln Commands</span>
+                          <span>Copy Move Commands</span>
                         </>
                       )}
                     </button>
@@ -734,7 +800,7 @@ export const OverviewPage: React.FC = () => {
                       ) : (
                         <FolderSymlink className="w-3.5 h-3.5" />
                       )}
-                      <span>{isMoving ? 'Moving & Verifying...' : 'Move & Symlink Now'}</span>
+                      <span>{isMoving ? 'Moving and Verifying...' : 'Move and Symlink Now'}</span>
                     </button>
                   </div>
                 </div>
@@ -750,16 +816,18 @@ export const OverviewPage: React.FC = () => {
                 >
                   <div className="space-y-1.5">
                     <div className="flex items-center justify-between">
-                      <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-success/15 text-success">
+                      <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-md bg-success/15 text-success">
                         Active Symlink Offload
                       </span>
                       <span className="text-xs font-bold text-text">
                         {formatBytes(sym.size_bytes)}
                       </span>
                     </div>
-                    <h3 className="text-sm font-bold text-text">{sym.title}</h3>
-                    <p className="text-[11px] font-mono text-text-muted">
-                      {sym.symlink_path} → {sym.target_path}
+                    <h3 className="text-sm font-bold text-text">
+                      {cleanDisplayText(sym.title)}
+                    </h3>
+                    <p className="text-[11px] font-mono text-text-muted break-all">
+                      {sym.symlink_path} linked to {sym.target_path}
                     </p>
                   </div>
 
@@ -794,120 +862,120 @@ export const OverviewPage: React.FC = () => {
             <div className="flex items-center gap-2">
               <PieChart className="w-4 h-4 text-accent" />
               <h2 className="text-sm font-semibold text-text">
-                Disk Capacity & Reclaimable Breakdown
+                Disk Capacity and Reclaimable Breakdown
               </h2>
             </div>
             <span className="text-xs text-text-muted">
-              {formatBytes(volumes.reduce((a, b) => a + b.capacity_bytes, 0))} Total Capacity
+              {volumes[0].display_name} ({volumes[0].mount_point})
             </span>
           </div>
 
           {(() => {
-            const totalCapacity = volumes.reduce((a, b) => a + b.capacity_bytes, 0);
-            const totalAvailable = volumes.reduce((a, b) => a + b.available_bytes, 0);
-            const usedBytes = Math.max(0, totalCapacity - totalAvailable);
-            const reclaimableSystem = quickWinBytes + projectCachesBytes;
-            const otherUsedBytes = Math.max(
-              0,
-              usedBytes - reclaimableSystem - duplicatesBytes
+            const primary = volumes[0];
+            const usedTotal = Math.max(0, primary.capacity_bytes - primary.available_bytes);
+            const reclaimable = Math.min(
+              usedTotal,
+              quickWinBytes + projectCachesBytes + duplicatesBytes
             );
+            const systemAndUserFiles = Math.max(0, usedTotal - reclaimable);
 
             const segments: StorageSegment[] = [
               {
-                id: 'available',
-                label: 'Free Space',
-                value: totalAvailable,
-                color: 'oklch(0.65 0.15 150)',
+                id: 'system',
+                label: 'System and Personal Files',
+                value: systemAndUserFiles,
+                color: 'oklch(0.62 0.19 255)',
               },
               {
-                id: 'other_used',
-                label: 'System & Personal Files',
-                value: otherUsedBytes,
-                color: 'oklch(0.45 0.05 240)',
+                id: 'quick-wins',
+                label: 'Immediate System and Tool Caches',
+                value: quickWinBytes,
+                color: 'oklch(0.66 0.17 152)',
               },
               {
-                id: 'dev_caches',
-                label: 'Reclaimable Caches & Build Artifacts',
-                value: reclaimableSystem,
-                color: 'oklch(0.60 0.18 290)',
+                id: 'projects',
+                label: 'Project Build Caches',
+                value: projectCachesBytes,
+                color: 'oklch(0.75 0.16 75)',
               },
               {
                 id: 'duplicates',
                 label: 'Duplicate Files',
                 value: duplicatesBytes,
-                color: 'oklch(0.70 0.16 55)',
+                color: 'oklch(0.62 0.21 28)',
               },
             ];
 
-            return (
-              <StorageRing
-                totalBytes={totalCapacity}
-                segments={segments}
-                centerSubtitle="Capacity Used"
-                centerTitle={`${
-                  totalCapacity > 0 ? Math.round((usedBytes / totalCapacity) * 100) : 0
-                }%`}
-              />
-            );
+            return <StorageRing totalBytes={primary.capacity_bytes} segments={segments} />;
           })()}
         </div>
       )}
 
-      {/* Connected Drives */}
+      {/* Mounted Drives & Partitions */}
       <div className="space-y-3">
-        <h2 className="text-sm font-semibold text-text">Connected Drives & Partitions</h2>
+        <div className="flex items-center justify-between">
+          <h2 className="text-sm font-semibold text-text">Mounted Drives and Partitions</h2>
+          <span className="text-xs text-text-muted">{volumes.length} mounted</span>
+        </div>
+
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {volumes.map((vol) => {
-            const used = vol.capacity_bytes - vol.available_bytes;
-            const pct =
-              vol.capacity_bytes > 0 ? Math.round((used / vol.capacity_bytes) * 100) : 0;
+            const usedBytes = vol.capacity_bytes - vol.available_bytes;
+            const usedRatio =
+              vol.capacity_bytes > 0
+                ? Math.min(100, Math.round((usedBytes / vol.capacity_bytes) * 100))
+                : 0;
 
             return (
               <div
                 key={vol.id}
-                className="p-5 rounded-card bg-surface border border-border flex flex-col justify-between space-y-4"
+                className="p-5 rounded-card bg-surface border border-border space-y-4"
               >
                 <div className="flex items-start justify-between">
                   <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 rounded-input bg-surface-raised border border-border flex items-center justify-center text-text">
-                      <HardDrive className="w-5 h-5 text-accent" />
+                    <div className="w-10 h-10 rounded-input bg-surface-raised border border-border flex items-center justify-center text-accent shrink-0">
+                      <HardDrive className="w-5 h-5" />
                     </div>
                     <div>
-                      <h3 className="text-sm font-medium text-text">{vol.display_name}</h3>
-                      <p className="text-xs text-text-muted">
-                        {vol.mount_point} • {vol.fs_type.toUpperCase()}
+                      <h3 className="font-semibold text-sm text-text">
+                        {cleanDisplayText(vol.display_name)}
+                      </h3>
+                      <p className="text-xs text-text-muted font-mono">
+                        {vol.mount_point} ({cleanDisplayText(vol.fs_type)})
                       </p>
                     </div>
                   </div>
-                  <div className="flex items-center gap-2">
-                    <span className="text-xs font-semibold text-text">{pct}% used</span>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setSelectedScanPath(vol.mount_point);
-                        setActiveView('analyze');
-                      }}
-                      className="px-2.5 py-1 rounded-input bg-surface-raised border border-border hover:bg-border text-[11px] font-medium text-text cursor-pointer"
-                    >
-                      Scan Drive
-                    </button>
-                  </div>
+                  <span
+                    className={`text-xs font-mono font-semibold px-2 py-0.5 rounded-md ${
+                      usedRatio > 85
+                        ? 'bg-danger/15 text-danger'
+                        : usedRatio > 70
+                        ? 'bg-warning/15 text-warning'
+                        : 'bg-surface-raised text-text-muted'
+                    }`}
+                  >
+                    {usedRatio}% used
+                  </span>
                 </div>
 
                 <div className="space-y-1.5">
                   <div className="w-full h-2 rounded-full bg-surface-raised overflow-hidden">
                     <div
-                      className={`h-full rounded-full transition-all duration-300 ${
-                        pct > 90 ? 'bg-danger' : pct > 75 ? 'bg-warning' : 'bg-accent'
+                      className={`h-full rounded-full transition-all ${
+                        usedRatio > 85
+                          ? 'bg-danger'
+                          : usedRatio > 70
+                          ? 'bg-warning'
+                          : 'bg-accent'
                       }`}
-                      style={{ width: `${pct}%` }}
+                      style={{ width: `${usedRatio}%` }}
                     />
                   </div>
-                  <div className="flex justify-between text-[11px] text-text-muted">
+                  <div className="flex justify-between text-xs text-text-muted">
+                    <span>{formatBytes(usedBytes)} used</span>
                     <span className="font-semibold text-success">
-                      {formatBytes(vol.available_bytes)} free
+                      {formatBytes(vol.available_bytes)} free of {formatBytes(vol.capacity_bytes)}
                     </span>
-                    <span>{formatBytes(vol.capacity_bytes)} total</span>
                   </div>
                 </div>
               </div>

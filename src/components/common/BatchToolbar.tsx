@@ -76,7 +76,7 @@ export const BatchToolbar: React.FC<BatchToolbarProps> = ({
             className="flex items-center gap-1 px-2.5 py-1 rounded-input bg-surface border border-border hover:bg-border text-text font-medium transition-colors cursor-pointer"
           >
             <ShieldCheck className="w-3.5 h-3.5 text-success" />
-            <span>Auto-Rebuilt Only</span>
+            <span>Auto Rebuilt Only</span>
           </button>
         )}
 

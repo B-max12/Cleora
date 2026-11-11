@@ -4,7 +4,7 @@ pub mod runner;
 pub mod trash;
 pub mod volumes;
 
-pub use inventory::{InstalledSoftware, SoftwareInventoryProvider};
+pub use inventory::{InstalledSoftware, SoftwareDataPath, SoftwareInventoryProvider};
 pub use reveal::reveal_in_file_manager;
 pub use runner::{AllowlistedActionSpec, ToolExecutionResult, ToolRunner};
 pub use trash::{TrashError, TrashProvider};

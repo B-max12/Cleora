@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useAppStore } from '../stores/appStore';
-import { formatBytes } from '../lib/format/bytes';
+import { formatBytes, cleanDisplayText } from '../lib/format/bytes';
 import {
   apiRevealPath,
   apiGetSystemAudit,
@@ -20,7 +20,6 @@ import {
   ArrowRight,
   Layers,
   ExternalLink,
-  Terminal,
   Copy,
   Check,
   FolderSymlink,
@@ -102,21 +101,22 @@ export const RecommendationsPage: React.FC = () => {
   const handleRunAction = async (actionId: string, title: string) => {
     setRunningActionId(actionId);
     setStatusBanner(null);
+    const cleanTitle = cleanDisplayText(title);
     try {
       const res = await apiRunToolAction(actionId);
       setStatusBanner({
         type: res.succeeded ? 'success' : 'error',
         title: res.succeeded
-          ? `${title} finished (${formatBytes(res.bytes_freed)} reclaimed)`
-          : `${title} notice`,
-        detail: res.stdout || res.stderr || res.command_display,
+          ? `${cleanTitle} finished (${formatBytes(res.bytes_freed)} reclaimed)`
+          : `${cleanTitle} notice`,
+        detail: cleanDisplayText(res.stdout || res.stderr || res.command_display),
       });
       await refreshHub(true);
     } catch (err: any) {
       setStatusBanner({
         type: 'error',
-        title: `Action failed: ${title}`,
-        detail: err?.toString() || 'Unknown error',
+        title: `Action failed for ${cleanTitle}`,
+        detail: cleanDisplayText(err?.toString() || 'Unknown error'),
       });
     } finally {
       setRunningActionId(null);
@@ -124,12 +124,13 @@ export const RecommendationsPage: React.FC = () => {
   };
 
   const requestMoveFolder = (sourcePath: string, targetPath: string, label: string) => {
+    const cleanLabel = cleanDisplayText(label);
     setConfirmModal({
       isOpen: true,
-      title: `Move & Symlink: ${label}`,
-      description: `Move "${sourcePath}" to "${targetPath}" and replace the original with a symbolic link?`,
+      title: `Move and Symlink ${cleanLabel}`,
+      description: `Move ${sourcePath} to ${targetPath} and replace the original with a symbolic link?`,
       details: [`Source: ${sourcePath}`, `Destination: ${targetPath}`],
-      confirmLabel: 'Move & Symlink Safely',
+      confirmLabel: 'Move and Symlink Safely',
       onConfirm: async () => {
         setConfirmModal((prev) => ({ ...prev, isOpen: false }));
         setMovingSource(sourcePath);
@@ -138,15 +139,15 @@ export const RecommendationsPage: React.FC = () => {
           const res = await apiMoveFolderToDrive(sourcePath, targetPath);
           setStatusBanner({
             type: 'success',
-            title: `Moved ${label} (${formatBytes(res.bytes_moved)})`,
-            detail: `${res.source_path} → ${res.target_path}`,
+            title: `Moved ${cleanLabel} (${formatBytes(res.bytes_moved)})`,
+            detail: `${res.source_path} linked to ${res.target_path}`,
           });
           await refreshHub(true);
         } catch (err: any) {
           setStatusBanner({
             type: 'error',
-            title: `Failed to move ${label}`,
-            detail: err?.toString() || 'Move error',
+            title: `Failed to move ${cleanLabel}`,
+            detail: cleanDisplayText(err?.toString() || 'Move error'),
           });
         } finally {
           setMovingSource(null);
@@ -156,10 +157,11 @@ export const RecommendationsPage: React.FC = () => {
   };
 
   const requestUndoMove = (symlinkPath: string, targetPath: string, label: string) => {
+    const cleanLabel = cleanDisplayText(label);
     setConfirmModal({
       isOpen: true,
-      title: `Undo Symlink Move: ${label}`,
-      description: `Copy "${targetPath}" back to "${symlinkPath}" and remove the symlink?`,
+      title: `Undo Symlink Move for ${cleanLabel}`,
+      description: `Copy ${targetPath} back to ${symlinkPath} and remove the symlink?`,
       details: [`Restore from: ${targetPath}`, `Restore to: ${symlinkPath}`],
       confirmLabel: 'Restore Original Folder',
       onConfirm: async () => {
@@ -170,15 +172,15 @@ export const RecommendationsPage: React.FC = () => {
           const res = await apiUndoMoveFolder(symlinkPath);
           setStatusBanner({
             type: 'success',
-            title: `Restored ${label} (${formatBytes(res.bytes_moved)})`,
+            title: `Restored ${cleanLabel} (${formatBytes(res.bytes_moved)})`,
             detail: `${res.target_path} is a regular directory again.`,
           });
           await refreshHub(true);
         } catch (err: any) {
           setStatusBanner({
             type: 'error',
-            title: `Failed to restore ${label}`,
-            detail: err?.toString() || 'Restore error',
+            title: `Failed to restore ${cleanLabel}`,
+            detail: cleanDisplayText(err?.toString() || 'Restore error'),
           });
         } finally {
           setMovingSource(null);
@@ -263,13 +265,13 @@ export const RecommendationsPage: React.FC = () => {
   const visibleSuggestions = suggestions.slice(0, visibleLimit);
 
   return (
-    <div className="p-8 max-w-5xl mx-auto space-y-6 select-none">
+    <div className="p-6 md:p-8 max-w-5xl mx-auto space-y-6 select-none">
       {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-text">Clean Up Hub</h1>
           <p className="text-sm text-text-muted mt-1">
-            Safe 1-click cache cleanups, project `node_modules` / `target` pruning, Desktop & Downloads helper, and drive offloads.
+            Safe one click cache cleanups, project dependency and build output pruning, Desktop and Downloads helper, and drive offloads.
           </p>
         </div>
         {selectedPlanItems.length > 0 && (
@@ -328,7 +330,7 @@ export const RecommendationsPage: React.FC = () => {
           }`}
         >
           <Zap className="w-3.5 h-3.5" />
-          <span>1. System & Tool Caches ({systemHogs.length})</span>
+          <span>1. System and Tool Caches ({systemHogs.length})</span>
         </button>
 
         <button
@@ -354,7 +356,7 @@ export const RecommendationsPage: React.FC = () => {
           }`}
         >
           <FileArchive className="w-3.5 h-3.5" />
-          <span>3. Desktop & Downloads ({desktopItems.length})</span>
+          <span>3. Desktop and Downloads ({desktopItems.length})</span>
         </button>
 
         <button
@@ -378,18 +380,21 @@ export const RecommendationsPage: React.FC = () => {
         <div className="space-y-4">
           {systemHogs.map((hog) => {
             const isRunning = runningActionId === hog.action_id;
+            const firstCmd = hog.commands[0] || '';
 
             return (
               <div
                 key={hog.id}
-                className="p-6 rounded-card bg-surface border border-border space-y-4"
+                className="p-5 rounded-card bg-surface border border-border space-y-3"
               >
                 <div className="flex flex-wrap items-start justify-between gap-4">
                   <div className="space-y-1">
                     <div className="flex items-center gap-2 flex-wrap">
-                      <h3 className="text-sm font-bold font-mono text-text">{hog.location}</h3>
+                      <h3 className="text-sm font-bold font-mono text-text break-all">
+                        {hog.location}
+                      </h3>
                       <span
-                        className={`text-[10px] font-semibold px-2 py-0.5 rounded-full border ${
+                        className={`text-[10px] font-semibold px-2 py-0.5 rounded-md border whitespace-nowrap ${
                           hog.tier === 'immediate'
                             ? 'bg-success/10 text-success border-success/30'
                             : hog.tier === 'medium_term'
@@ -397,11 +402,11 @@ export const RecommendationsPage: React.FC = () => {
                             : 'bg-warning/10 text-warning border-warning/30'
                         }`}
                       >
-                        {hog.safety_badge}
+                        {cleanDisplayText(hog.safety_badge)}
                       </span>
                       {hog.requires_root && (
-                        <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-warning/15 text-warning border border-warning/30">
-                          Admin Prompt (pkexec)
+                        <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded-md bg-warning/15 text-warning border border-warning/30 whitespace-nowrap">
+                          Admin Prompt
                         </span>
                       )}
                     </div>
@@ -413,62 +418,46 @@ export const RecommendationsPage: React.FC = () => {
                     </div>
                     {hog.estimated_reclaim_bytes > 0 && (
                       <span className="text-[11px] text-success font-medium block">
-                        ~{formatBytes(hog.estimated_reclaim_bytes)} reclaimable
+                        {formatBytes(hog.estimated_reclaim_bytes)} reclaimable
                       </span>
                     )}
                   </div>
                 </div>
 
-                <p className="text-xs text-text-muted leading-relaxed">{hog.what_it_is}</p>
+                <p className="text-xs text-text-muted leading-relaxed">
+                  {cleanDisplayText(hog.what_it_is)}
+                </p>
 
-                {hog.commands.length > 0 && (
-                  <div className="p-3 rounded-input bg-surface-raised border border-border space-y-2">
-                    <div className="flex items-center gap-1.5 text-[11px] font-semibold text-text-muted">
-                      <Terminal className="w-3.5 h-3.5 text-accent" />
-                      <span>Recommended Commands:</span>
-                    </div>
-                    <div className="space-y-1.5">
-                      {hog.commands.map((cmd, cIdx) => {
-                        const cmdKey = `${hog.id}-cmd-${cIdx}`;
-                        return (
-                          <div
-                            key={cIdx}
-                            className="flex items-center justify-between gap-2 bg-bg px-3 py-1.5 rounded border border-border/60 font-mono text-[11px] text-text"
-                          >
-                            <span className="truncate">{cmd}</span>
-                            <button
-                              type="button"
-                              onClick={() => handleCopy(cmdKey, cmd)}
-                              className="flex items-center gap-1 text-[11px] text-accent hover:underline shrink-0 cursor-pointer font-sans font-medium"
-                            >
-                              {copiedId === cmdKey ? (
-                                <>
-                                  <Check className="w-3 h-3 text-success" />
-                                  <span className="text-success">Copied</span>
-                                </>
-                              ) : (
-                                <>
-                                  <Copy className="w-3 h-3" />
-                                  <span>Copy</span>
-                                </>
-                              )}
-                            </button>
-                          </div>
-                        );
-                      })}
-                    </div>
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => apiRevealPath(hog.location)}
+                      className="flex items-center gap-1.5 px-3 py-1.5 rounded-input bg-surface-raised border border-border hover:bg-border text-xs font-medium text-text-muted hover:text-text cursor-pointer"
+                    >
+                      <ExternalLink className="w-3.5 h-3.5" />
+                      <span>Open Folder</span>
+                    </button>
+                    {firstCmd && (
+                      <button
+                        type="button"
+                        onClick={() => handleCopy(hog.id, firstCmd)}
+                        className="flex items-center gap-1.5 px-3 py-1.5 rounded-input bg-surface-raised border border-border hover:bg-border text-xs font-medium text-text-muted hover:text-text cursor-pointer"
+                      >
+                        {copiedId === hog.id ? (
+                          <>
+                            <Check className="w-3.5 h-3.5 text-success" />
+                            <span className="text-success">Copied Command</span>
+                          </>
+                        ) : (
+                          <>
+                            <Copy className="w-3.5 h-3.5 text-accent" />
+                            <span>Copy Terminal Command</span>
+                          </>
+                        )}
+                      </button>
+                    )}
                   </div>
-                )}
-
-                <div className="flex items-center justify-between pt-1">
-                  <button
-                    type="button"
-                    onClick={() => apiRevealPath(hog.location)}
-                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-input bg-surface-raised border border-border hover:bg-border text-xs font-medium text-text-muted hover:text-text cursor-pointer"
-                  >
-                    <ExternalLink className="w-3.5 h-3.5" />
-                    <span>Open Folder in File Manager</span>
-                  </button>
 
                   {hog.action_id && (
                     <button
@@ -484,7 +473,7 @@ export const RecommendationsPage: React.FC = () => {
                       ) : (
                         <Sparkles className="w-3.5 h-3.5" />
                       )}
-                      <span>{hog.action_label || 'Clean Now'}</span>
+                      <span>{cleanDisplayText(hog.action_label || 'Clean Now')}</span>
                     </button>
                   )}
                 </div>
@@ -504,7 +493,7 @@ export const RecommendationsPage: React.FC = () => {
                 No project build caches scanned yet
               </h3>
               <p className="text-xs max-w-md mx-auto">
-                Click "Scan Folder..." in the top bar to scan your projects directory for `node_modules`, Rust `target`, and Python `.venv` folders.
+                Click Scan Folder in the top bar to scan your projects directory for Node dependencies, Rust build output, and Python virtual environments.
               </p>
               <button
                 type="button"
@@ -564,23 +553,25 @@ export const RecommendationsPage: React.FC = () => {
                           </button>
                           <div className="space-y-1 min-w-0">
                             <div className="flex items-center gap-2 flex-wrap">
-                              <h3 className="text-sm font-bold text-text">{sug.title}</h3>
-                              <span className="text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-full bg-surface-raised border border-border text-text-muted">
-                                {sug.category}
+                              <h3 className="text-sm font-bold text-text">
+                                {cleanDisplayText(sug.title)}
+                              </h3>
+                              <span className="text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-md bg-surface-raised border border-border text-text-muted whitespace-nowrap">
+                                {cleanDisplayText(sug.category)}
                               </span>
-                              <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-success/10 text-success border border-success/20">
+                              <span className="text-[10px] font-semibold px-2 py-0.5 rounded-md bg-success/10 text-success border border-success/20 whitespace-nowrap">
                                 {sug.risk === 'r1_low'
-                                  ? 'Safe — Re-created automatically'
-                                  : 'Safe — Re-installable with package manager'}
+                                  ? 'Safe Recreated Cache'
+                                  : 'Safe Reinstallable Output'}
                               </span>
                               {sug.is_stale && (
-                                <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-warning/15 text-warning border border-warning/30 flex items-center gap-1">
+                                <span className="text-[10px] font-semibold px-2 py-0.5 rounded-md bg-warning/15 text-warning border border-warning/30 flex items-center gap-1 whitespace-nowrap">
                                   <Clock className="w-3 h-3" />
-                                  <span>Stale ({sug.days_inactive}d untouched)</span>
+                                  <span>Stale ({sug.days_inactive} days untouched)</span>
                                 </span>
                               )}
                             </div>
-                            <div className="font-mono text-xs text-text-muted truncate">
+                            <div className="font-mono text-xs text-text-muted break-all">
                               {sug.path}
                             </div>
                           </div>
@@ -599,7 +590,7 @@ export const RecommendationsPage: React.FC = () => {
                       <div className="mt-3 p-3 rounded-input bg-surface-raised border border-border/80 flex flex-wrap items-center justify-between gap-2 text-xs">
                         <div className="flex items-center gap-2 text-text-muted">
                           <ShieldCheck className="w-4 h-4 text-accent shrink-0" />
-                          <span>{sug.rebuild_hint}</span>
+                          <span>{cleanDisplayText(sug.rebuild_hint)}</span>
                         </div>
                         <div className="flex items-center gap-2">
                           <button
@@ -663,7 +654,7 @@ export const RecommendationsPage: React.FC = () => {
                 No large files or installers found in Desktop or Downloads
               </h3>
               <p className="text-xs">
-                Items larger than 5 MB or installer files (`.iso`, `.AppImage`, `.zip`, `.deb`) will appear here automatically.
+                Items larger than 5 MB or installer archives will appear here automatically.
               </p>
             </div>
           ) : (
@@ -703,13 +694,13 @@ export const RecommendationsPage: React.FC = () => {
                       <div className="min-w-0">
                         <div className="flex items-center gap-2 flex-wrap">
                           <span className="text-sm font-bold text-text truncate">
-                            {item.name}
+                            {cleanDisplayText(item.name)}
                           </span>
-                          <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-surface-raised border border-border text-text-muted">
-                            {item.parent_folder}
+                          <span className="text-[10px] font-semibold px-2 py-0.5 rounded-md bg-surface-raised border border-border text-text-muted whitespace-nowrap">
+                            {cleanDisplayText(item.parent_folder)}
                           </span>
                           <span
-                            className={`text-[10px] font-semibold px-2 py-0.5 rounded-full border ${
+                            className={`text-[10px] font-semibold px-2 py-0.5 rounded-md border whitespace-nowrap ${
                               item.is_installer_or_archive
                                 ? 'bg-accent/10 text-accent border-accent/30'
                                 : item.days_untouched >= 180
@@ -717,10 +708,10 @@ export const RecommendationsPage: React.FC = () => {
                                 : 'bg-surface-raised text-text-muted border-border'
                             }`}
                           >
-                            {item.badge}
+                            {cleanDisplayText(item.badge)}
                           </span>
                         </div>
-                        <div className="font-mono text-xs text-text-muted truncate mt-0.5">
+                        <div className="font-mono text-xs text-text-muted break-all mt-0.5">
                           {item.path}
                         </div>
                       </div>
@@ -756,7 +747,7 @@ export const RecommendationsPage: React.FC = () => {
                 No unlinked heavy folders detected for offload
               </h3>
               <p className="text-xs">
-                Heavy folders (`~/Android`, `~/.gradle`, `~/.var`, `~/.cargo`) are smaller than 50 MB or no secondary drive is mounted.
+                Heavy SDK or cache folders are smaller than 50 MB or no secondary drive is mounted.
               </p>
             </div>
           ) : (
@@ -773,9 +764,11 @@ export const RecommendationsPage: React.FC = () => {
                   >
                     <div className="flex items-start justify-between gap-4">
                       <div>
-                        <h3 className="text-sm font-bold text-text">{ms.title}</h3>
-                        <p className="font-mono text-xs text-text-muted mt-0.5">
-                          {ms.source_path} → {ms.target_path}
+                        <h3 className="text-sm font-bold text-text">
+                          {cleanDisplayText(ms.title)}
+                        </h3>
+                        <p className="font-mono text-xs text-text-muted mt-0.5 break-all">
+                          {ms.source_path} to {ms.target_path}
                         </p>
                       </div>
                       <div className="text-right">
@@ -788,10 +781,6 @@ export const RecommendationsPage: React.FC = () => {
                       </div>
                     </div>
 
-                    <div className="p-3 rounded-input bg-surface-raised border border-border font-mono text-xs text-text overflow-x-auto whitespace-pre-wrap">
-                      {cmdPreview}
-                    </div>
-
                     <div className="flex items-center justify-between">
                       <button
                         type="button"
@@ -801,12 +790,12 @@ export const RecommendationsPage: React.FC = () => {
                         {copiedId === copyKey ? (
                           <>
                             <Check className="w-3.5 h-3.5 text-success" />
-                            <span>Copied!</span>
+                            <span>Copied Commands</span>
                           </>
                         ) : (
                           <>
-                            <Copy className="w-3.5 h-3.5 text-accent" />
-                            <span>Copy Terminal Commands</span>
+                            <Copy className="w-3.5 h-3.5 text-text-muted" />
+                            <span>Copy Move Commands</span>
                           </>
                         )}
                       </button>
@@ -817,14 +806,16 @@ export const RecommendationsPage: React.FC = () => {
                         onClick={() =>
                           requestMoveFolder(ms.source_path, ms.target_path, ms.title)
                         }
-                        className="flex items-center gap-1.5 px-4 py-2 rounded-input bg-accent text-accent-contrast text-xs font-semibold shadow-sm hover:opacity-90 disabled:opacity-50 cursor-pointer"
+                        className="flex items-center gap-1.5 px-4 py-1.5 rounded-input bg-accent text-accent-contrast text-xs font-semibold shadow-sm hover:opacity-90 disabled:opacity-50 cursor-pointer"
                       >
                         {isMoving ? (
                           <Loader2 className="w-3.5 h-3.5 animate-spin" />
                         ) : (
                           <FolderSymlink className="w-3.5 h-3.5" />
                         )}
-                        <span>{isMoving ? 'Moving & Verifying...' : 'Move & Symlink Safely'}</span>
+                        <span>
+                          {isMoving ? 'Moving and Verifying...' : 'Move and Symlink Safely'}
+                        </span>
                       </button>
                     </div>
                   </div>
@@ -840,22 +831,28 @@ export const RecommendationsPage: React.FC = () => {
                   >
                     <div className="space-y-1">
                       <div className="flex items-center gap-2">
-                        <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-success/15 text-success">
-                          Active Symlink
+                        <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-md bg-success/15 text-success">
+                          Active Symlink Offload
                         </span>
-                        <h3 className="text-sm font-bold text-text">{sym.title}</h3>
+                        <span className="text-xs font-bold text-text">
+                          {formatBytes(sym.size_bytes)}
+                        </span>
                       </div>
-                      <p className="font-mono text-xs text-text-muted">
-                        {sym.symlink_path} → {sym.target_path} ({formatBytes(sym.size_bytes)})
+                      <h3 className="text-sm font-bold text-text">
+                        {cleanDisplayText(sym.title)}
+                      </h3>
+                      <p className="font-mono text-xs text-text-muted break-all">
+                        {sym.symlink_path} linked to {sym.target_path}
                       </p>
                     </div>
+
                     <button
                       type="button"
                       disabled={movingSource !== null}
                       onClick={() =>
                         requestUndoMove(sym.symlink_path, sym.target_path, sym.title)
                       }
-                      className="flex items-center gap-1.5 px-4 py-2 rounded-input bg-surface-raised border border-border hover:bg-border text-xs font-semibold text-text cursor-pointer"
+                      className="flex items-center gap-1.5 px-4 py-2 rounded-input bg-surface-raised border border-border hover:bg-border text-xs font-semibold text-text shrink-0 cursor-pointer"
                     >
                       {isRestoring ? (
                         <Loader2 className="w-3.5 h-3.5 animate-spin" />

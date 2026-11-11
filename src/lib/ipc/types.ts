@@ -197,15 +197,29 @@ export interface CleanupExecutionSummary {
   total_bytes_affected: number;
 }
 
+export interface SoftwareDataPath {
+  path: string;
+  kind: string;
+  size_bytes: number;
+}
+
 export interface InstalledSoftware {
   id: string;
   display_name: string;
+  package_name: string;
   publisher?: string;
   version?: string;
   source: string;
   uninstall_supported: boolean;
   estimated_size_bytes?: number;
+  user_data_bytes: number;
+  total_footprint_bytes: number;
+  desktop_file_path?: string;
+  exec_path?: string;
+  associated_paths: SoftwareDataPath[];
   uninstall_command?: string;
+  complete_uninstall_command: string;
+  uninstall_steps: string[];
 }
 
 export interface ScanSessionRecord {

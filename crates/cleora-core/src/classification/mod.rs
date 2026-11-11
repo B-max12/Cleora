@@ -1,4 +1,5 @@
 use crate::scan::walker::ScannedEntry;
+use cleora_platform::SoftwareInventoryProvider;
 use cleora_policy::{GitGuard, GitWorktreeStatus, ProtectedPathEngine, RiskLevel, RuleEngine};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
@@ -38,10 +39,7 @@ impl Classifier {
 
     fn compute_days_inactive(path: &Path) -> u64 {
         let now = SystemTime::now();
-        let target_mtime = path
-            .metadata()
-            .and_then(|m| m.modified())
-            .ok();
+        let target_mtime = path.metadata().and_then(|m| m.modified()).ok();
         let parent_mtime = path
             .parent()
             .and_then(|p| p.metadata().ok())
@@ -63,12 +61,10 @@ impl Classifier {
     }
 
     pub fn classify_path(&self, path: &Path, size_bytes: u64) -> Option<Suggestion> {
-        // Invariant: Protected paths are R0
         if ProtectedPathEngine::is_protected(path) {
-            return None; // Protected files are not cleanup suggestions
+            return None;
         }
 
-        // Never suggest 0-byte empty folders
         if size_bytes == 0 {
             return None;
         }
@@ -76,41 +72,43 @@ impl Classifier {
         if let Some(file_name) = path.file_name().and_then(|n| n.to_str())
             && let Some(rule) = self.rule_engine.evaluate_directory(file_name, path)
         {
-            let mut evidence = vec![format!("Matches pattern '{}'", file_name)];
+            let clean_dir = SoftwareInventoryProvider::clean_label(file_name);
+            let mut evidence = vec![format!("Matches project build pattern {}", clean_dir)];
             let mut risk = rule.default_risk;
 
-            // SB-03: VCS Dirty Workspace Verification Guard
             let git_status = GitGuard::check_worktree_status(path);
             if let GitWorktreeStatus::Dirty { summary, .. } = git_status {
+                let clean_summary = SoftwareInventoryProvider::clean_label(&summary);
                 evidence.push(format!(
-                    "Warning: {summary}. Uncommitted worktree changes present. Rebuilding could be impacted."
+                    "Notice: {clean_summary}. Uncommitted worktree changes present."
                 ));
                 if risk == RiskLevel::R1Low {
                     risk = RiskLevel::R2Moderate;
                 }
             }
 
-            let project_name = path
+            let raw_project_name = path
                 .parent()
                 .and_then(|p| p.file_name())
                 .and_then(|n| n.to_str())
                 .unwrap_or("project");
+            let project_name = SoftwareInventoryProvider::clean_label(raw_project_name);
 
             let days_inactive = Self::compute_days_inactive(path);
             let is_stale = days_inactive >= 90;
             if is_stale {
-                evidence.push(format!("Untouched for {days_inactive} days (stale project cache)"));
+                evidence.push(format!("Untouched for {days_inactive} days"));
             }
 
             return Some(Suggestion {
                 id: uuid::Uuid::new_v4().to_string(),
                 title: format!("{} ({})", rule.name, project_name),
                 path: path.to_path_buf(),
-                category: rule.ecosystem.clone(),
+                category: SoftwareInventoryProvider::clean_label(&rule.ecosystem),
                 risk,
                 logical_bytes: size_bytes,
                 explanation: format!(
-                    "{} inside '{}' — safe to remove and re-create when needed.",
+                    "{} inside {} is safe to remove and recreate when needed.",
                     rule.name, project_name
                 ),
                 rebuild_hint: rule.rebuild_hint.clone(),
@@ -123,8 +121,7 @@ impl Classifier {
         None
     }
 
-    /// Classifies all scanned entries, drops nested child matches (e.g. `node_modules` inside `.pnpm`),
-    /// filters out 0-byte entries, and sorts largest-first.
+    /// Classifies all scanned entries, drops nested child matches, filters out 0-byte entries, and sorts largest first.
     pub fn classify_entries(&self, entries: &[ScannedEntry]) -> Vec<Suggestion> {
         let mut raw_suggestions: Vec<Suggestion> = entries
             .iter()
@@ -132,7 +129,6 @@ impl Classifier {
             .filter_map(|e| self.classify_path(&e.path, e.size_bytes))
             .collect();
 
-        // Sort by path depth/length ascending so parent folders come before nested folders
         raw_suggestions.sort_by(|a, b| {
             a.path
                 .components()
@@ -151,7 +147,6 @@ impl Classifier {
             }
         }
 
-        // Sort by size descending (largest savings first)
         deduped.sort_by_key(|a| std::cmp::Reverse(a.logical_bytes));
         deduped
     }
@@ -195,7 +190,13 @@ mod tests {
         let classifier = Classifier::new();
         let results = classifier.classify_entries(&entries);
 
-        assert_eq!(results.len(), 1, "Must collapse nested node_modules into parent");
+        assert_eq!(
+            results.len(),
+            1,
+            "Must collapse nested node_modules into parent"
+        );
         assert_eq!(results[0].path, root_nm);
+        assert!(!results[0].title.contains('-'));
+        assert!(!results[0].explanation.contains('—'));
     }
 }

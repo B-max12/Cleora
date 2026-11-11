@@ -246,7 +246,7 @@ pub fn execute_cleanup_plan(
     let op_record = cleora_db::CleanupOperationRecord {
         id: op_id.clone(),
         created_at: now,
-        kind: "trash".into(),
+        kind: "Move to Trash".into(),
         state: "completed".into(),
         estimate_bytes: summary.total_bytes_affected as i64,
         observed_delta_bytes: observed_delta.max(summary.total_bytes_affected as i64),
@@ -289,7 +289,10 @@ pub async fn run_tool_action(
     let op_record = cleora_db::CleanupOperationRecord {
         id: op_id,
         created_at: chrono::Utc::now().to_rfc3339(),
-        kind: format!("tool:{action_id}"),
+        kind: format!(
+            "Tool Clean {}",
+            SoftwareInventoryProvider::clean_label(&action_id)
+        ),
         state: if result.succeeded {
             "completed".into()
         } else {
@@ -321,7 +324,7 @@ pub async fn move_folder_to_drive(
     let op_record = cleora_db::CleanupOperationRecord {
         id: op_id,
         created_at: chrono::Utc::now().to_rfc3339(),
-        kind: "move_to_drive".into(),
+        kind: "Move Folder to Drive".into(),
         state: "completed".into(),
         estimate_bytes: res.bytes_moved as i64,
         observed_delta_bytes: res.bytes_moved as i64,
@@ -347,7 +350,7 @@ pub async fn undo_move_folder(
     let op_record = cleora_db::CleanupOperationRecord {
         id: op_id,
         created_at: chrono::Utc::now().to_rfc3339(),
-        kind: "undo_move_to_drive".into(),
+        kind: "Restore Folder from Drive".into(),
         state: "completed".into(),
         estimate_bytes: res.bytes_moved as i64,
         observed_delta_bytes: res.bytes_moved as i64,
@@ -406,7 +409,7 @@ pub async fn run_scheduled_cleanup_now(
     let op_record = cleora_db::CleanupOperationRecord {
         id: op_id,
         created_at: now_str.clone(),
-        kind: "scheduled_auto_clean".into(),
+        kind: "Scheduled Cache Clean".into(),
         state: "completed".into(),
         estimate_bytes: total_freed as i64,
         observed_delta_bytes: total_freed as i64,
@@ -454,14 +457,42 @@ pub fn restore_item(
 }
 
 #[tauri::command]
-pub fn list_software() -> Vec<InstalledSoftware> {
-    SoftwareInventoryProvider::list_software()
+pub async fn list_software() -> Result<Vec<InstalledSoftware>, String> {
+    tokio::task::spawn_blocking(SoftwareInventoryProvider::list_software)
+        .await
+        .map_err(|e| e.to_string())
 }
 
 #[tauri::command]
-pub fn open_uninstaller(app_id: String) -> Result<bool, String> {
-    tracing::info!("Requested uninstaller delegation for {}", app_id);
-    Ok(true)
+pub async fn open_uninstaller(app_id: String, source: Option<String>) -> Result<String, String> {
+    let src = source.unwrap_or_default();
+    tokio::task::spawn_blocking(move || {
+        if src.to_lowercase().contains("flatpak") {
+            let out = std::process::Command::new("flatpak")
+                .args(["uninstall", "-y", "--delete-data", &app_id])
+                .output()
+                .map_err(|e| e.to_string())?;
+            if out.status.success() {
+                Ok(format!("Uninstalled Flatpak application {}", app_id))
+            } else {
+                Err(String::from_utf8_lossy(&out.stderr).to_string())
+            }
+        } else if src.to_lowercase().contains("system") {
+            let out = std::process::Command::new("pkexec")
+                .args(["pacman", "-Rns", "--noconfirm", &app_id])
+                .output()
+                .map_err(|e| e.to_string())?;
+            if out.status.success() {
+                Ok(format!("Uninstalled system package {}", app_id))
+            } else {
+                Err(String::from_utf8_lossy(&out.stderr).to_string())
+            }
+        } else {
+            Err("Use the Complete Uninstall Guide or move associated folders to Trash.".into())
+        }
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]

@@ -41,7 +41,7 @@ impl RuleEngine {
                 required_manifests: vec!["Cargo.toml".into()],
                 negative_guards: vec!["src".into(), "tests".into(), "benches".into()],
                 default_risk: RiskLevel::R2Moderate,
-                rebuild_hint: "Rebuildable with `cargo build`. Recompilation takes time.".into(),
+                rebuild_hint: "Rebuildable with cargo build when you next compile the project.".into(),
             },
             ClassificationRule {
                 id: "node-modules".into(),
@@ -51,27 +51,36 @@ impl RuleEngine {
                 required_manifests: vec!["package.json".into()],
                 negative_guards: vec!["src".into(), "app".into(), "pages".into()],
                 default_risk: RiskLevel::R2Moderate,
-                rebuild_hint: "Reinstallable with `npm install` or `pnpm install`. Requires network.".into(),
+                rebuild_hint: "Reinstallable with npm install or pnpm install.".into(),
             },
             ClassificationRule {
                 id: "python-cache".into(),
                 name: "Python Bytecode Cache".into(),
                 ecosystem: "python".into(),
-                target_patterns: vec!["__pycache__".into(), ".pytest_cache".into(), ".mypy_cache".into(), ".ruff_cache".into()],
+                target_patterns: vec![
+                    "__pycache__".into(),
+                    ".pytest_cache".into(),
+                    ".mypy_cache".into(),
+                    ".ruff_cache".into(),
+                ],
                 required_manifests: vec![],
                 negative_guards: vec![],
                 default_risk: RiskLevel::R1Low,
-                rebuild_hint: "Regenerates automatically on next python execution.".into(),
+                rebuild_hint: "Regenerates automatically on next Python execution.".into(),
             },
             ClassificationRule {
                 id: "python-venv".into(),
                 name: "Python Virtual Environment".into(),
                 ecosystem: "python".into(),
                 target_patterns: vec![".venv".into(), "venv".into(), ".tox".into()],
-                required_manifests: vec!["requirements.txt".into(), "pyproject.toml".into(), "Pipfile".into()],
+                required_manifests: vec![
+                    "requirements.txt".into(),
+                    "pyproject.toml".into(),
+                    "Pipfile".into(),
+                ],
                 negative_guards: vec!["src".into(), "*.py".into()],
                 default_risk: RiskLevel::R2Moderate,
-                rebuild_hint: "Rebuildable with `python -m venv` and package installation.".into(),
+                rebuild_hint: "Rebuildable by creating a fresh Python virtual environment.".into(),
             },
             ClassificationRule {
                 id: "flutter-build".into(),
@@ -79,19 +88,28 @@ impl RuleEngine {
                 ecosystem: "flutter".into(),
                 target_patterns: vec!["build".into(), ".dart_tool".into()],
                 required_manifests: vec!["pubspec.yaml".into()],
-                negative_guards: vec!["lib".into(), "android".into(), "ios".into(), "web".into()],
+                negative_guards: vec![
+                    "lib".into(),
+                    "android".into(),
+                    "ios".into(),
+                    "web".into(),
+                ],
                 default_risk: RiskLevel::R2Moderate,
-                rebuild_hint: "Rebuildable with `flutter build` or `flutter clean`.".into(),
+                rebuild_hint: "Rebuildable with flutter build or flutter pub get.".into(),
             },
             ClassificationRule {
                 id: "cmake-build".into(),
                 name: "CMake Build Directory".into(),
                 ecosystem: "cmake".into(),
-                target_patterns: vec!["build".into(), "cmake-build-debug".into(), "cmake-build-release".into()],
+                target_patterns: vec![
+                    "build".into(),
+                    "cmake-build-debug".into(),
+                    "cmake-build-release".into(),
+                ],
                 required_manifests: vec!["CMakeCache.txt".into(), "CMakeLists.txt".into()],
                 negative_guards: vec!["src".into(), "include".into()],
                 default_risk: RiskLevel::R2Moderate,
-                rebuild_hint: "Rebuildable with `cmake --build .`.".into(),
+                rebuild_hint: "Rebuildable with CMake build commands.".into(),
             },
             ClassificationRule {
                 id: "go-cache".into(),
@@ -101,17 +119,21 @@ impl RuleEngine {
                 required_manifests: vec!["go.mod".into()],
                 negative_guards: vec!["cmd".into(), "pkg".into(), "internal".into()],
                 default_risk: RiskLevel::R1Low,
-                rebuild_hint: "Regenerable with `go build` or `go test`.".into(),
+                rebuild_hint: "Regenerable with go build or go test.".into(),
             },
             ClassificationRule {
                 id: "gradle-cache".into(),
                 name: "Gradle Build Cache".into(),
                 ecosystem: "gradle".into(),
                 target_patterns: vec![".gradle".into(), "caches".into()],
-                required_manifests: vec!["build.gradle".into(), "build.gradle.kts".into(), "gradlew".into()],
+                required_manifests: vec![
+                    "build.gradle".into(),
+                    "build.gradle.kts".into(),
+                    "gradlew".into(),
+                ],
                 negative_guards: vec!["src".into()],
                 default_risk: RiskLevel::R2Moderate,
-                rebuild_hint: "Rebuildable with `./gradlew build`. Requires redownloading dependencies.".into(),
+                rebuild_hint: "Rebuildable with gradlew build.".into(),
             },
             ClassificationRule {
                 id: "maven-target".into(),
@@ -121,7 +143,7 @@ impl RuleEngine {
                 required_manifests: vec!["pom.xml".into()],
                 negative_guards: vec!["src".into()],
                 default_risk: RiskLevel::R2Moderate,
-                rebuild_hint: "Rebuildable with `mvn clean compile`.".into(),
+                rebuild_hint: "Rebuildable with mvn clean compile.".into(),
             },
             ClassificationRule {
                 id: "xcode-deriveddata".into(),
@@ -141,24 +163,23 @@ impl RuleEngine {
                 required_manifests: vec!["ProjectSettings".into()],
                 negative_guards: vec!["Assets".into(), "Packages".into()],
                 default_risk: RiskLevel::R2Moderate,
-                rebuild_hint: "Re-imported by Unity Engine upon opening the project.".into(),
+                rebuild_hint: "Reimported by Unity Engine upon opening the project.".into(),
             },
             ClassificationRule {
                 id: "unreal-intermediate".into(),
-                name: "Unreal Intermediate & Saved".into(),
+                name: "Unreal Intermediate and Saved".into(),
                 ecosystem: "unreal".into(),
                 target_patterns: vec!["Intermediate".into(), "Saved".into()],
                 required_manifests: vec![],
                 negative_guards: vec!["Source".into(), "Content".into(), "Config".into()],
                 default_risk: RiskLevel::R2Moderate,
-                rebuild_hint: "Regenerated automatically by Unreal Engine during build or launch.".into(),
+                rebuild_hint: "Regenerated automatically by Unreal Engine during build.".into(),
             },
         ]
     }
 
     /// Evaluates if a given directory path matches a rule, respecting negative guards.
     pub fn evaluate_directory(&self, dir_name: &str, dir_path: &Path) -> Option<&ClassificationRule> {
-        // Negative guard: if this directory itself is a negative guard (e.g. "src", "lib"), NEVER match
         let guards = ["src", "lib", "tests", "include", "components", "pages"];
         if guards.contains(&dir_name) {
             return None;
@@ -166,10 +187,12 @@ impl RuleEngine {
 
         for rule in &self.rules {
             if rule.target_patterns.iter().any(|pattern| pattern == dir_name) {
-                // If required manifests exist, check parent
                 if let Some(parent) = dir_path.parent() {
                     let has_manifest = rule.required_manifests.is_empty()
-                        || rule.required_manifests.iter().any(|m| parent.join(m).exists());
+                        || rule
+                            .required_manifests
+                            .iter()
+                            .any(|m| parent.join(m).exists());
 
                     if has_manifest {
                         return Some(rule);
@@ -202,4 +225,3 @@ mod tests {
         assert_eq!(rule.default_risk, RiskLevel::R1Low);
     }
 }
-

@@ -3,11 +3,11 @@ import { ShieldCheck } from 'lucide-react';
 
 export const HelpPage: React.FC = () => {
   return (
-    <div className="p-8 max-w-4xl mx-auto space-y-8 select-none">
+    <div className="p-6 md:p-8 max-w-4xl mx-auto space-y-8 select-none">
       <div>
-        <h1 className="text-2xl font-bold tracking-tight text-text">Help & Storage Glossary</h1>
+        <h1 className="text-2xl font-bold tracking-tight text-text">Help and Storage Glossary</h1>
         <p className="text-sm text-text-muted mt-1">
-          Reference guide on file semantics, risk classes, and safety practices.
+          Reference guide on file semantics, risk classes, software uninstallation, and safety practices.
         </p>
       </div>
 
@@ -19,20 +19,22 @@ export const HelpPage: React.FC = () => {
             Cleora does not replace your regular backups.
           </strong>
           <p className="text-text-muted">
-            Always maintain an off-site or external backup of your irreplaceable work and documents. Cleora is designed with defensive invariants and OS Trash integration, but human review remains essential before taking any irreversible action.
+            Always maintain an external backup of your irreplaceable work and documents. Cleora is designed with defensive invariants and OS Trash integration, but human review remains essential before taking any irreversible action.
           </p>
         </div>
       </div>
 
       {/* Storage Concepts Dictionary */}
       <div className="space-y-4">
-        <h2 className="text-sm font-bold text-text uppercase tracking-wider">Storage Concept Dictionary</h2>
+        <h2 className="text-sm font-bold text-text uppercase tracking-wider">
+          Storage Concept Dictionary
+        </h2>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div className="p-5 rounded-card bg-surface border border-border space-y-2">
-            <h3 className="text-xs font-bold text-text">Logical Size vs Allocated Size</h3>
+            <h3 className="text-xs font-bold text-text">Complete Software Uninstallation</h3>
             <p className="text-xs text-text-muted">
-              <strong>Logical size</strong> is the raw number of bytes inside a file. <strong>Allocated size</strong> is the actual disk cluster blocks reserved by the filesystem. On SSDs and modern filesystems (Btrfs, APFS, ReFS), sparse files or deduplication can cause these two numbers to differ significantly.
+              Standard package uninstallers only remove the program binary and leave behind user configuration, cache, and sandbox folders in your Home directory. Use the Installed Apps tab to audit both the application package and its leftover user data folders.
             </p>
           </div>
 
@@ -46,14 +48,14 @@ export const HelpPage: React.FC = () => {
           <div className="p-5 rounded-card bg-surface border border-border space-y-2">
             <h3 className="text-xs font-bold text-text">OS Trash vs Immediate Free Space</h3>
             <p className="text-xs text-text-muted">
-              Moving files to the Recycle Bin or Trash moves the directory entry to a trash container on the same storage volume. Drive capacity is not physically recovered until the Trash is emptied.
+              Moving files to the Recycle Bin or Trash moves the directory entry to a trash container on the same storage volume. Drive capacity is physically recovered once the Trash is emptied.
             </p>
           </div>
 
           <div className="p-5 rounded-card bg-surface border border-border space-y-2">
-            <h3 className="text-xs font-bold text-text">Modified Time vs Last Used</h3>
+            <h3 className="text-xs font-bold text-text">Symlink Drive Offload</h3>
             <p className="text-xs text-text-muted">
-              A file modified a year ago may still be actively read every day. Cleora never treats an old modification date as proof that a document or application is abandoned.
+              When your root partition is filling up, heavy folders like Android SDK, Gradle, or Cargo can be moved to a larger secondary drive and replaced with a symbolic link so every tool continues working transparently.
             </p>
           </div>
         </div>

@@ -96,9 +96,9 @@ export async function apiGetSystemAudit(
           id: 'desktop',
           location: '/home/user/Desktop',
           size_bytes: 24_000_000_000,
-          what_it_is: 'Your Desktop folder — large files, archives & active projects',
+          what_it_is: 'Your Desktop folder containing large files, archives, and active projects',
           tier: 'inspect',
-          safety_badge: 'Check first — Your files',
+          safety_badge: 'Review Your Files',
           requires_root: false,
           commands: ['du -sh ~/Desktop/* | sort -hr | head -10'],
           estimated_reclaim_bytes: 0,
@@ -107,55 +107,48 @@ export async function apiGetSystemAudit(
           id: 'gradle',
           location: '/home/user/.gradle',
           size_bytes: 13_000_000_000,
-          what_it_is: 'Gradle build caches & downloaded wrappers',
+          what_it_is: 'Gradle build caches and downloaded wrapper distributions',
           tier: 'immediate',
-          safety_badge: 'Safe — Re-downloads when needed',
+          safety_badge: 'Safe Cache Clean',
           action_id: 'gradle-cache-clean',
           action_label: 'Clean Gradle Caches',
           requires_root: false,
-          commands: [
-            'rm -rf ~/.gradle/caches/',
-            '# Or keep only recent (< 30 days):',
-            'find ~/.gradle/caches -type f -mtime +30 -delete',
-          ],
+          commands: ['rm -rf ~/.gradle/caches/'],
           estimated_reclaim_bytes: 11_000_000_000,
         },
         {
           id: 'flatpak-sys',
           location: '/var/lib/flatpak',
           size_bytes: 9_600_000_000,
-          what_it_is: 'Flatpak app runtimes & system data',
+          what_it_is: 'Flatpak application runtimes and shared system data',
           tier: 'immediate',
-          safety_badge: 'Safe — Official Flatpak tool',
+          safety_badge: 'Safe Tool Clean',
           action_id: 'flatpak-unused',
           action_label: 'Remove Unused Runtimes',
           requires_root: false,
-          commands: [
-            'flatpak uninstall --unused     # Remove unused runtimes',
-            'flatpak repair --user          # Fix user corruptions',
-          ],
+          commands: ['flatpak uninstall --unused'],
           estimated_reclaim_bytes: 2_800_000_000,
         },
         {
           id: 'pacman-cache',
           location: '/var/cache/pacman',
           size_bytes: 2_800_000_000,
-          what_it_is: 'Cached package files (pacman)',
+          what_it_is: 'Cached system package files managed by Pacman',
           tier: 'immediate',
-          safety_badge: 'Safe — Admin package clean (pkexec)',
+          safety_badge: 'Safe Admin Clean',
           action_id: 'pacman-clean',
           action_label: 'Clean Pacman Cache',
           requires_root: true,
-          commands: ['sudo pacman -Sc   # Keep only installed packages\' cache'],
+          commands: ['sudo pacman -Sc'],
           estimated_reclaim_bytes: 2_500_000_000,
         },
         {
           id: 'general-cache',
           location: '/home/user/.cache',
           size_bytes: 2_800_000_000,
-          what_it_is: 'General app caches (Chrome, Mozilla, pip, npm, thumbnails)',
+          what_it_is: 'General application caches for browsers, pip, npm, and thumbnails',
           tier: 'immediate',
-          safety_badge: 'Safe — Re-created automatically',
+          safety_badge: 'Safe Cache Clean',
           action_id: 'user-cache-clean',
           action_label: 'Clean App Caches',
           requires_root: false,
@@ -457,24 +450,64 @@ export async function apiListSoftware(): Promise<InstalledSoftware[]> {
       {
         id: 'org.mozilla.firefox',
         display_name: 'Firefox Web Browser',
+        package_name: 'org mozilla firefox',
         publisher: 'Mozilla Corporation',
         version: '135.0',
-        source: 'Flatpak',
+        source: 'Flatpak App',
         uninstall_supported: true,
         estimated_size_bytes: 285_000_000,
+        user_data_bytes: 120_000_000,
+        total_footprint_bytes: 405_000_000,
+        associated_paths: [
+          {
+            path: '/home/user/.var/app/org.mozilla.firefox',
+            kind: 'Sandbox Data and Cache',
+            size_bytes: 120_000_000,
+          },
+        ],
         uninstall_command: 'flatpak uninstall org.mozilla.firefox',
+        complete_uninstall_command:
+          'flatpak uninstall --delete-data org.mozilla.firefox && flatpak uninstall --unused',
+        uninstall_steps: [
+          'Uninstall Firefox Web Browser and remove its Flatpak sandbox data',
+          'Remove unused shared Flatpak runtimes to free extra space',
+        ],
       },
       {
-        id: 'com.visualstudio.code',
+        id: 'code',
         display_name: 'Visual Studio Code',
-        publisher: 'Microsoft',
-        version: '1.97.2',
+        package_name: 'code',
+        publisher: 'Open Source build of Visual Studio Code editor',
+        version: '1.138.0',
         source: 'System Package',
         uninstall_supported: true,
+        estimated_size_bytes: 804_000_000,
+        user_data_bytes: 215_000_000,
+        total_footprint_bytes: 1_019_000_000,
+        associated_paths: [
+          {
+            path: '/home/user/.config/Code',
+            kind: 'User Config',
+            size_bytes: 215_000_000,
+          },
+        ],
+        uninstall_command: 'sudo pacman -Rns code',
+        complete_uninstall_command: 'sudo pacman -Rns code && rm -rf "/home/user/.config/Code"',
+        uninstall_steps: [
+          'Remove package code and its unused dependencies using Pacman',
+          'Clean associated user configuration and cache folders from your Home directory',
+        ],
       },
     ];
   }
   return await invoke<InstalledSoftware[]>('list_software');
+}
+
+export async function apiUninstallSoftware(appId: string, source: string): Promise<string> {
+  if (!isTauri) {
+    return `Simulated uninstall for ${appId}`;
+  }
+  return await invoke<string>('open_uninstaller', { appId, source });
 }
 
 export async function apiPickDirectory(): Promise<string | null> {

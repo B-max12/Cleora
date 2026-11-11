@@ -10,6 +10,7 @@ import {
   HelpCircle,
   HardDrive,
   FolderTree,
+  Layers,
 } from 'lucide-react';
 
 interface NavItem {
@@ -27,19 +28,27 @@ export const Sidebar: React.FC = () => {
     duplicates,
     selectedPlanItems,
     auditReport,
+    installedSoftware,
   } = useAppStore();
 
   const actionableHogs =
-    auditReport?.space_hogs.filter((h) => h.tier === 'immediate' || h.tier === 'medium_term')
-      .length || 0;
+    auditReport?.space_hogs.filter(
+      (h) => h.tier === 'immediate' || h.tier === 'medium_term'
+    ).length || 0;
 
   const primaryItems: NavItem[] = [
-    { id: 'overview', label: 'Home & Audit', icon: LayoutDashboard },
+    { id: 'overview', label: 'Home and Audit', icon: LayoutDashboard },
     {
       id: 'recommendations',
       label: 'Clean Up Hub',
       icon: Sparkles,
       badge: actionableHogs + suggestions.length,
+    },
+    {
+      id: 'applications',
+      label: 'Installed Apps',
+      icon: Layers,
+      badge: installedSoftware.length,
     },
     { id: 'explorer', label: 'Storage Map', icon: FolderTree },
     { id: 'duplicates', label: 'Duplicate Files', icon: Copy, badge: duplicates.length },
@@ -52,17 +61,16 @@ export const Sidebar: React.FC = () => {
       icon: ClipboardCheck,
       badge: selectedPlanItems.length,
     },
-    { id: 'recovery', label: 'Restore, History & Apps', icon: RotateCcw },
-    { id: 'settings', label: 'Settings & Schedule', icon: Settings },
-    { id: 'help', label: 'Help & Guide', icon: HelpCircle },
+    { id: 'recovery', label: 'Restore and History', icon: RotateCcw },
+    { id: 'settings', label: 'Settings and Schedule', icon: Settings },
+    { id: 'help', label: 'Help and Guide', icon: HelpCircle },
   ];
 
   const renderNavButton = (item: NavItem) => {
     const Icon = item.icon;
     const isActive =
       activeView === item.id ||
-      (item.id === 'recovery' &&
-        (activeView === 'history' || activeView === 'applications'));
+      (item.id === 'recovery' && activeView === 'history');
 
     return (
       <button
@@ -76,12 +84,16 @@ export const Sidebar: React.FC = () => {
         }`}
       >
         <div className="flex items-center gap-2.5 truncate">
-          <Icon className={`w-4 h-4 shrink-0 ${isActive ? 'text-accent-contrast' : 'text-text-muted'}`} />
+          <Icon
+            className={`w-4 h-4 shrink-0 ${
+              isActive ? 'text-accent-contrast' : 'text-text-muted'
+            }`}
+          />
           <span className="truncate">{item.label}</span>
         </div>
         {item.badge !== undefined && item.badge > 0 && (
           <span
-            className={`text-[10px] font-semibold px-1.5 py-0.5 rounded-full shrink-0 ${
+            className={`text-[10px] font-semibold px-1.5 py-0.5 rounded-md shrink-0 ${
               isActive
                 ? 'bg-accent-contrast/20 text-accent-contrast'
                 : 'bg-surface-raised text-text-muted border border-border'
@@ -103,7 +115,9 @@ export const Sidebar: React.FC = () => {
         </div>
         <div className="truncate">
           <h1 className="font-bold text-sm tracking-tight text-text">Cleora</h1>
-          <p className="text-[11px] text-text-muted leading-none mt-0.5">See what fills your disk</p>
+          <p className="text-[11px] text-text-muted leading-none mt-0.5">
+            See what fills your disk
+          </p>
         </div>
       </div>
 
@@ -118,7 +132,7 @@ export const Sidebar: React.FC = () => {
 
         <div className="space-y-1">
           <div className="text-[10px] font-bold text-text-muted uppercase tracking-wider px-3 mb-1.5">
-            Safety & System
+            Safety and System
           </div>
           {utilityItems.map(renderNavButton)}
         </div>
@@ -129,9 +143,9 @@ export const Sidebar: React.FC = () => {
         <div className="p-2.5 rounded-input bg-surface-raised border border-border/70 text-[11px] text-text-muted flex flex-col gap-1">
           <div className="flex items-center gap-1.5 text-success font-medium text-[11px]">
             <span className="w-1.5 h-1.5 rounded-full bg-success"></span>
-            Offline & Safe
+            Offline and Safe
           </div>
-          <span>100% local scan. Protected `.git` & OS files.</span>
+          <span>100% local scan. Protected Git and OS files.</span>
         </div>
       </div>
     </aside>

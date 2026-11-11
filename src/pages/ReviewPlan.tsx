@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useAppStore } from '../stores/appStore';
-import { formatBytes } from '../lib/format/bytes';
+import { formatBytes, cleanDisplayText } from '../lib/format/bytes';
 import { apiExecuteCleanupPlan, apiListVolumes } from '../lib/ipc/commands';
 import { DangerZoneModal } from '../components/common/DangerZoneModal';
 import {
@@ -51,7 +51,7 @@ export const ReviewPlanPage: React.FC = () => {
       clearPlanItems();
       setActiveView('action_progress');
     } catch (err: any) {
-      setError(err?.toString() || 'Execution failed');
+      setError(cleanDisplayText(err?.toString() || 'Execution failed'));
     } finally {
       setIsExecuting(false);
     }
@@ -63,7 +63,7 @@ export const ReviewPlanPage: React.FC = () => {
         <ShieldAlert className="w-12 h-12 mx-auto stroke-1 text-text-muted" />
         <h3 className="text-sm font-semibold text-text">No items selected in cleanup plan</h3>
         <p className="text-xs">
-          Select items from Clean Up Hub, Duplicates, or Storage Map to prepare a safe cleanup plan.
+          Select items from Clean Up Hub, Installed Apps, Duplicates, or Storage Map to prepare a safe cleanup plan.
         </p>
         <button
           type="button"
@@ -77,7 +77,7 @@ export const ReviewPlanPage: React.FC = () => {
   }
 
   return (
-    <div className="p-8 max-w-4xl mx-auto space-y-6 select-none">
+    <div className="p-6 md:p-8 max-w-4xl mx-auto space-y-6 select-none">
       {/* Sticky Safety Header */}
       <div className="p-6 rounded-card bg-surface border border-border shadow-sm flex flex-wrap items-center justify-between gap-4">
         <div>
@@ -96,7 +96,7 @@ export const ReviewPlanPage: React.FC = () => {
         </div>
       </div>
 
-      {/* Pre-Cleanup Free Space Projection Card */}
+      {/* Pre Cleanup Free Space Projection Card */}
       {primaryVol && (
         <div className="p-5 rounded-card bg-surface border border-accent/30 flex flex-wrap items-center justify-between gap-4 text-xs">
           <div className="flex items-center gap-3">
@@ -125,7 +125,7 @@ export const ReviewPlanPage: React.FC = () => {
               <span className="text-[10px] font-sans text-success block uppercase font-bold">
                 After Emptying Trash
               </span>
-              <span className="font-bold text-success">~{formatBytes(projectedFree)}</span>
+              <span className="font-bold text-success">{formatBytes(projectedFree)}</span>
             </div>
           </div>
         </div>
@@ -144,7 +144,7 @@ export const ReviewPlanPage: React.FC = () => {
           <span>Safe OS Trash Guarantee</span>
         </div>
         <p className="text-text-muted">
-          Items will be safely moved to your operating system's <strong>Trash</strong> (using same-drive `.Trash` or cross-drive safe copy). Files remain 100% recoverable until you empty the Trash.
+          Items will be safely moved to your operating system <strong>Trash</strong> across mounted drives. Files remain 100% recoverable until you empty the Trash.
         </p>
       </div>
 
@@ -152,7 +152,7 @@ export const ReviewPlanPage: React.FC = () => {
       <div className="rounded-card border border-border bg-surface overflow-hidden">
         <div className="p-4 bg-surface-raised border-b border-border flex items-center justify-between text-xs font-semibold text-text-muted">
           <span>Target Path ({selectedPlanItems.length} items)</span>
-          <span>Size / Operation</span>
+          <span>Size and Operation</span>
         </div>
 
         <div className="divide-y divide-border/60 max-h-96 overflow-y-auto">
@@ -203,7 +203,7 @@ export const ReviewPlanPage: React.FC = () => {
             className="flex items-center gap-2 px-6 py-2.5 rounded-input bg-danger text-white text-xs font-semibold shadow hover:opacity-95 transition-opacity disabled:opacity-50 cursor-pointer"
           >
             <Trash2 className="w-4 h-4" />
-            <span>{isExecuting ? 'Moving to Trash...' : 'Review & Confirm Move to Trash'}</span>
+            <span>{isExecuting ? 'Moving to Trash...' : 'Review and Confirm Move to Trash'}</span>
           </button>
         </div>
       </div>

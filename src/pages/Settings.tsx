@@ -55,13 +55,13 @@ export const SettingsPage: React.FC = () => {
   };
 
   return (
-    <div className="p-8 max-w-4xl mx-auto space-y-8 select-none">
+    <div className="p-6 md:p-8 max-w-4xl mx-auto space-y-8 select-none">
       <div>
         <h1 className="text-2xl font-bold tracking-tight text-text">
-          Settings & Scheduled Cleanup
+          Settings and Scheduled Cleanup
         </h1>
         <p className="text-sm text-text-muted mt-1">
-          Configure automatic safe cache maintenance, low-disk alerts, theme, and OS Trash safeguards.
+          Configure automatic safe cache maintenance, low disk space alerts, theme, and OS Trash safeguards.
         </p>
       </div>
 
@@ -78,7 +78,7 @@ export const SettingsPage: React.FC = () => {
                   Scheduled Safe Cache Cleanup
                 </h3>
                 <p className="text-xs text-text-muted mt-0.5">
-                  Automatically moves safe user caches (`~/.cache`, `~/.gradle/caches`, `~/.cargo/registry/cache`, `~/.npm`) to OS Trash on your chosen schedule.
+                  Automatically moves safe user caches for browsers, Gradle, Cargo, and npm to OS Trash on your chosen schedule.
                 </p>
               </div>
             </div>
@@ -86,7 +86,7 @@ export const SettingsPage: React.FC = () => {
             <button
               type="button"
               onClick={handleToggleSchedule}
-              className={`px-3.5 py-1.5 rounded-full text-xs font-semibold border transition-colors cursor-pointer ${
+              className={`px-3.5 py-1.5 rounded-md text-xs font-semibold border transition-colors cursor-pointer ${
                 schedule.enabled
                   ? 'bg-success/15 text-success border-success/30'
                   : 'bg-surface-raised text-text-muted border-border'
@@ -140,28 +140,28 @@ export const SettingsPage: React.FC = () => {
         </div>
 
         {/* Low Disk Space Notifications */}
-        <div className="p-6 rounded-card bg-surface border border-border flex items-center justify-between">
+        <div className="p-6 rounded-card bg-surface border border-border flex items-center justify-between gap-4">
           <div className="flex items-center gap-3">
             <div className="w-9 h-9 rounded-input bg-warning/15 text-warning flex items-center justify-center shrink-0">
               <BellRing className="w-5 h-5" />
             </div>
             <div>
               <div className="text-xs font-semibold text-text">
-                Low Disk Space Desktop Warning (&lt; 10% Free)
+                Low Disk Space Desktop Warning (10% Free or Less)
               </div>
               <div className="text-[11px] text-text-muted">
-                Alerts you via top bar badge and desktop notification (`notify-send`) when `/` drops below 10% free space.
+                Alerts you via top bar badge and desktop notification when your system drive drops to 10% free space or below.
               </div>
             </div>
           </div>
-          <span className="text-xs font-semibold text-success bg-success/10 px-2.5 py-1 rounded-full border border-success/20">
+          <span className="text-xs font-semibold text-success bg-success/10 px-2.5 py-1 rounded-md border border-success/20 shrink-0">
             Active
           </span>
         </div>
 
         {/* Appearance */}
         <div className="p-6 rounded-card bg-surface border border-border space-y-4">
-          <h3 className="text-sm font-bold text-text">Appearance & Theme</h3>
+          <h3 className="text-sm font-bold text-text">Appearance and Theme</h3>
           <div className="flex items-center justify-between">
             <div>
               <div className="text-xs font-semibold text-text">Color Scheme</div>
@@ -186,16 +186,16 @@ export const SettingsPage: React.FC = () => {
 
         {/* Safety & Recovery Preferences */}
         <div className="p-6 rounded-card bg-surface border border-border space-y-4">
-          <h3 className="text-sm font-bold text-text">Safety & Recovery Mechanism</h3>
+          <h3 className="text-sm font-bold text-text">Safety and Recovery Mechanism</h3>
           <div className="flex items-center justify-between">
             <div>
               <div className="text-xs font-semibold text-text">Default Cleanup Destination</div>
               <div className="text-[11px] text-text-muted">
-                Move items to native OS Trash / Recycle Bin (recoverable, cross-mount safe)
+                Move items to native OS Trash and Recycle Bin (recoverable across mounted drives)
               </div>
             </div>
-            <span className="text-xs font-semibold text-success bg-success/10 px-2.5 py-1 rounded-full border border-success/20">
-              OS Trash (Active)
+            <span className="text-xs font-semibold text-success bg-success/10 px-2.5 py-1 rounded-md border border-success/20">
+              OS Trash Active
             </span>
           </div>
 
@@ -208,7 +208,7 @@ export const SettingsPage: React.FC = () => {
                 Permanently unlinks files without moving to Trash
               </div>
             </div>
-            <span className="text-xs font-semibold text-text-muted bg-surface-raised px-2.5 py-1 rounded-full border border-border flex items-center gap-1.5">
+            <span className="text-xs font-semibold text-text-muted bg-surface-raised px-2.5 py-1 rounded-md border border-border flex items-center gap-1.5">
               <Lock className="w-3.5 h-3.5" />
               Locked for Safety
             </span>
@@ -217,7 +217,7 @@ export const SettingsPage: React.FC = () => {
 
         {/* Privacy Charter */}
         <div className="p-6 rounded-card bg-surface border border-border space-y-4">
-          <h3 className="text-sm font-bold text-text">Privacy & Local Processing</h3>
+          <h3 className="text-sm font-bold text-text">Privacy and Local Processing</h3>
           <div className="flex items-center justify-between">
             <div>
               <div className="text-xs font-semibold text-text">Offline Isolation Mode</div>
@@ -236,13 +236,13 @@ export const SettingsPage: React.FC = () => {
         <div className="p-6 rounded-card bg-surface border border-border space-y-2 text-xs text-text-muted">
           <h3 className="text-sm font-bold text-text mb-2">About Cleora</h3>
           <p>
-            <strong>Version:</strong> 0.2.0 (Storage Advisor & Safe Cleanup Engine)
+            <strong>Version:</strong> 0.2.0 (Storage Advisor and Safe Cleanup Engine)
           </p>
           <p>
             <strong>Developer:</strong> Aur Labs
           </p>
           <p>
-            <strong>License:</strong> MIT or Apache-2.0
+            <strong>License:</strong> MIT or Apache 2.0
           </p>
         </div>
       </div>

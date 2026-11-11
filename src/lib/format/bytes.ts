@@ -8,3 +8,10 @@ export function formatBytes(bytes: number, decimals = 1): string {
   return `${val} ${sizes[i]}`;
 }
 
+export function cleanDisplayText(input: string | undefined | null): string {
+  if (!input) return '';
+  return input
+    .replace(/[-_*—–`]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}

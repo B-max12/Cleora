@@ -125,44 +125,42 @@ impl SpaceHogAdvisor {
             ProbeSpec {
                 id: "desktop",
                 path: home.join("Desktop"),
-                what_it_is: "Your Desktop folder — large files, archives & active projects",
+                what_it_is: "Your Desktop folder containing large files, archives, and active projects",
                 tier: "inspect",
-                safety_badge: "Check first — Your files",
+                safety_badge: "Review Your Files",
                 action_id: None,
                 action_label: None,
                 requires_root: false,
                 commands: vec![
-                    "du -sh ~/Desktop/* | sort -hr | head -10  # List biggest items on Desktop"
-                        .into(),
+                    "du -sh ~/Desktop/* | sort -hr | head -10".into(),
                 ],
                 reclaim_ratio: 0.0,
             },
             ProbeSpec {
                 id: "downloads",
                 path: home.join("Downloads"),
-                what_it_is: "Your Downloads folder — installers (.iso, .AppImage) & archives",
+                what_it_is: "Your Downloads folder containing installers, disk images, and archives",
                 tier: "inspect",
-                safety_badge: "Check first — Your files",
+                safety_badge: "Review Your Files",
                 action_id: None,
                 action_label: None,
                 requires_root: false,
                 commands: vec![
-                    "du -sh ~/Downloads/* | sort -hr | head -10  # List biggest downloads".into(),
+                    "du -sh ~/Downloads/* | sort -hr | head -10".into(),
                 ],
                 reclaim_ratio: 0.0,
             },
             ProbeSpec {
                 id: "gradle",
                 path: home.join(".gradle"),
-                what_it_is: "Gradle build caches & downloaded wrappers",
+                what_it_is: "Gradle build caches and downloaded wrapper distributions",
                 tier: "immediate",
-                safety_badge: "Safe — Re-downloads when needed",
+                safety_badge: "Safe Cache Clean",
                 action_id: Some("gradle-cache-clean"),
                 action_label: Some("Clean Gradle Caches"),
                 requires_root: false,
                 commands: vec![
                     "rm -rf ~/.gradle/caches/".into(),
-                    "# Or keep only recent (< 30 days):".into(),
                     "find ~/.gradle/caches -type f -mtime +30 -delete".into(),
                 ],
                 reclaim_ratio: 0.85,
@@ -170,31 +168,29 @@ impl SpaceHogAdvisor {
             ProbeSpec {
                 id: "flatpak-sys",
                 path: PathBuf::from("/var/lib/flatpak"),
-                what_it_is: "Flatpak app runtimes & system data",
+                what_it_is: "Flatpak application runtimes and shared system data",
                 tier: "immediate",
-                safety_badge: "Safe — Official Flatpak tool",
+                safety_badge: "Safe Tool Clean",
                 action_id: Some("flatpak-unused"),
                 action_label: Some("Remove Unused Runtimes"),
                 requires_root: false,
                 commands: vec![
-                    "flatpak uninstall --unused     # Remove unused runtimes".into(),
-                    "flatpak repair --user          # Fix user corruptions".into(),
-                    "sudo flatpak repair --system   # Fix system corruptions".into(),
+                    "flatpak uninstall --unused".into(),
+                    "flatpak repair --user".into(),
                 ],
                 reclaim_ratio: 0.30,
             },
             ProbeSpec {
                 id: "pacman-cache",
                 path: PathBuf::from("/var/cache/pacman"),
-                what_it_is: "Cached package files (pacman)",
+                what_it_is: "Cached system package files managed by Pacman",
                 tier: "immediate",
-                safety_badge: "Safe — Admin package clean (pkexec)",
+                safety_badge: "Safe Admin Clean",
                 action_id: Some("pacman-clean"),
                 action_label: Some("Clean Pacman Cache"),
                 requires_root: true,
                 commands: vec![
-                    "sudo pacman -Sc   # Keep only installed packages' cache".into(),
-                    "# OR remove ALL cached packages:".into(),
+                    "sudo pacman -Sc".into(),
                     "sudo pacman -Scc".into(),
                 ],
                 reclaim_ratio: 0.90,
@@ -202,9 +198,9 @@ impl SpaceHogAdvisor {
             ProbeSpec {
                 id: "apt-cache",
                 path: PathBuf::from("/var/cache/apt/archives"),
-                what_it_is: "Cached Debian/Ubuntu package files (apt)",
+                what_it_is: "Cached system package archives managed by APT",
                 tier: "immediate",
-                safety_badge: "Safe — Admin package clean (pkexec)",
+                safety_badge: "Safe Admin Clean",
                 action_id: Some("apt-clean"),
                 action_label: Some("Clean APT Cache"),
                 requires_root: true,
@@ -214,101 +210,93 @@ impl SpaceHogAdvisor {
             ProbeSpec {
                 id: "android-studio",
                 path: PathBuf::from("/opt/android-studio"),
-                what_it_is: "Android Studio installation",
+                what_it_is: "Android Studio IDE installation directory",
                 tier: "medium_term",
-                safety_badge: "Check first — Installed IDE",
+                safety_badge: "Installed IDE",
                 action_id: None,
                 action_label: None,
                 requires_root: false,
                 commands: vec![
-                    "# Remove via package manager if no longer developing for Android".into(),
+                    "sudo rm -rf /opt/android-studio".into(),
                 ],
                 reclaim_ratio: 0.0,
             },
             ProbeSpec {
                 id: "android-sdk",
                 path: home.join("Android"),
-                what_it_is: "Android SDK, platform-tools & emulator system images",
+                what_it_is: "Android SDK platform tools and emulator system images",
                 tier: "medium_term",
-                safety_badge: "Move to secondary drive or prune old SDKs",
+                safety_badge: "Safe Drive Move",
                 action_id: None,
                 action_label: None,
                 requires_root: false,
                 commands: vec![
-                    "# Move SDK to secondary drive and symlink:".into(),
                     "mv ~/Android /mnt/hdd/Android && ln -s /mnt/hdd/Android ~/Android".into(),
-                    "# Delete unused emulators: ~/.android/avd/".into(),
                 ],
                 reclaim_ratio: 0.50,
             },
             ProbeSpec {
                 id: "android-avd",
                 path: home.join(".android"),
-                what_it_is: "Android Virtual Devices (AVD emulators) & build caches",
+                what_it_is: "Android Virtual Devices emulators and build caches",
                 tier: "medium_term",
-                safety_badge: "Safe cache clean — Keep active AVDs",
+                safety_badge: "Safe Cache Clean",
                 action_id: Some("android-avd-clean"),
                 action_label: Some("Clean Android Cache"),
                 requires_root: false,
                 commands: vec![
                     "rm -rf ~/.android/cache ~/.android/build-cache".into(),
-                    "du -sh ~/.android/avd/*  # Check emulator disk images".into(),
                 ],
                 reclaim_ratio: 0.40,
             },
             ProbeSpec {
                 id: "flatpak-user",
                 path: home.join(".var"),
-                what_it_is: "Flatpak user data & per-app caches",
+                what_it_is: "Flatpak user data and per application sandbox caches",
                 tier: "medium_term",
-                safety_badge: "Check first — App data & caches",
+                safety_badge: "Review App Data",
                 action_id: None,
                 action_label: None,
                 requires_root: false,
                 commands: vec![
-                    "du -sh ~/.var/app/* | sort -hr | head -10  # Inspect biggest Flatpak app data"
-                        .into(),
+                    "du -sh ~/.var/app/* | sort -hr | head -10".into(),
                 ],
                 reclaim_ratio: 0.35,
             },
             ProbeSpec {
                 id: "general-cache",
                 path: home.join(".cache"),
-                what_it_is: "General app caches (Chrome, Mozilla, pip, npm, thumbnails)",
+                what_it_is: "General application caches for browsers, pip, npm, and thumbnails",
                 tier: "immediate",
-                safety_badge: "Safe — Re-created automatically",
+                safety_badge: "Safe Cache Clean",
                 action_id: Some("user-cache-clean"),
                 action_label: Some("Clean App Caches"),
                 requires_root: false,
                 commands: vec![
-                    "rm -rf ~/.cache/google-chrome ~/.cache/mozilla ~/.cache/pip ~/.cache/npm"
-                        .into(),
-                    "# Or clear all user caches:".into(),
-                    "rm -rf ~/.cache/*".into(),
+                    "rm -rf ~/.cache/google-chrome ~/.cache/mozilla ~/.cache/pip ~/.cache/npm".into(),
                 ],
                 reclaim_ratio: 0.85,
             },
             ProbeSpec {
                 id: "cargo-cache",
                 path: home.join(".cargo"),
-                what_it_is: "Rust/Cargo registry & git download caches",
+                what_it_is: "Rust and Cargo registry and git download caches",
                 tier: "immediate",
-                safety_badge: "Safe — Re-downloads crates as needed",
+                safety_badge: "Safe Cache Clean",
                 action_id: Some("cargo-cache-clean"),
                 action_label: Some("Clean Cargo Cache"),
                 requires_root: false,
                 commands: vec![
                     "rm -rf ~/.cargo/registry/cache/* ~/.cargo/git/db/*".into(),
-                    "cargo clean  # Inside each Rust project".into(),
                 ],
                 reclaim_ratio: 0.70,
             },
             ProbeSpec {
                 id: "npm-cache",
                 path: home.join(".npm"),
-                what_it_is: "Node/npm downloaded tarball cache",
+                what_it_is: "Node and npm downloaded package tarball cache",
                 tier: "immediate",
-                safety_badge: "Safe — Official npm tool",
+                safety_badge: "Safe Tool Clean",
                 action_id: Some("npm-cache-clean"),
                 action_label: Some("Clean npm Cache"),
                 requires_root: false,
@@ -321,24 +309,23 @@ impl SpaceHogAdvisor {
             ProbeSpec {
                 id: "pub-cache",
                 path: home.join(".pub-cache"),
-                what_it_is: "Flutter / Dart pub package cache",
+                what_it_is: "Flutter and Dart pub package cache",
                 tier: "immediate",
-                safety_badge: "Safe — Re-downloads on flutter pub get",
+                safety_badge: "Safe Cache Clean",
                 action_id: Some("pub-cache-clean"),
-                action_label: Some("Clean Dart/Pub Cache"),
+                action_label: Some("Clean Pub Cache"),
                 requires_root: false,
                 commands: vec![
                     "rm -rf ~/.pub-cache ~/.dartServer".into(),
-                    "flutter clean  # Inside each Flutter project".into(),
                 ],
                 reclaim_ratio: 0.90,
             },
             ProbeSpec {
                 id: "docker-data",
                 path: home.join(".local/share/docker"),
-                what_it_is: "Docker rootless images, containers & build cache",
+                what_it_is: "Docker rootless images, containers, and build cache",
                 tier: "medium_term",
-                safety_badge: "Safe — Removes unused containers & dangling images",
+                safety_badge: "Safe Tool Clean",
                 action_id: Some("docker-prune"),
                 action_label: Some("Prune Docker"),
                 requires_root: false,
@@ -351,24 +338,23 @@ impl SpaceHogAdvisor {
             ProbeSpec {
                 id: "journal-logs",
                 path: PathBuf::from("/var/log/journal"),
-                what_it_is: "Systemd journal logs (/var/log/journal)",
+                what_it_is: "Systemd journal diagnostic logs",
                 tier: "immediate",
-                safety_badge: "Safe — Keeps recent 2 weeks of logs (pkexec)",
+                safety_badge: "Safe Log Clean",
                 action_id: Some("journal-vacuum"),
-                action_label: Some("Vacuum Logs (2w)"),
+                action_label: Some("Vacuum Logs"),
                 requires_root: true,
                 commands: vec![
                     "sudo journalctl --vacuum-time=2weeks".into(),
-                    "sudo journalctl --vacuum-size=100M".into(),
                 ],
                 reclaim_ratio: 0.80,
             },
             ProbeSpec {
                 id: "os-trash",
                 path: home.join(".local/share/Trash"),
-                what_it_is: "Deleted files sitting in your OS Trash",
+                what_it_is: "Deleted files waiting in your OS Trash",
                 tier: "immediate",
-                safety_badge: "Safe — Empties already-deleted Trash items",
+                safety_badge: "Safe Trash Empty",
                 action_id: Some("empty-trash"),
                 action_label: Some("Empty Trash Now"),
                 requires_root: false,
@@ -379,7 +365,6 @@ impl SpaceHogAdvisor {
             },
         ];
 
-        // If user specified an extra root not already in specs, add it
         if let Some(root) = extra_root
             && root != home
             && !specs.iter().any(|s| s.path == root)
@@ -389,7 +374,7 @@ impl SpaceHogAdvisor {
                 path: root.to_path_buf(),
                 what_it_is: "Selected target folder",
                 tier: "inspect",
-                safety_badge: "Scanned folder",
+                safety_badge: "Scanned Folder",
                 action_id: None,
                 action_label: None,
                 requires_root: false,
@@ -425,10 +410,8 @@ impl SpaceHogAdvisor {
             }
         }
 
-        // Sort largest first (matching page 1 of the user's PDF!)
         space_hogs.sort_by_key(|a| std::cmp::Reverse(a.size_bytes));
 
-        // Build "Move Large Dirs to Secondary Drives" suggestions & detect existing symlinks
         let volumes = VolumeProvider::list_volumes();
         let secondary_drives: Vec<_> = volumes
             .into_iter()
@@ -450,17 +433,17 @@ impl SpaceHogAdvisor {
             ),
             (
                 "move-gradle",
-                "Gradle cache",
+                "Gradle Cache",
                 home.join(".gradle"),
                 ".gradle",
             ),
             (
                 "move-flatpak-var",
-                "Flatpak user data",
+                "Flatpak User Data",
                 home.join(".var"),
                 ".var",
             ),
-            ("move-cargo", "Cargo cache", home.join(".cargo"), ".cargo"),
+            ("move-cargo", "Cargo Cache", home.join(".cargo"), ".cargo"),
         ];
 
         let mut existing_symlinks = Vec::new();
@@ -513,10 +496,8 @@ impl SpaceHogAdvisor {
             }
         }
 
-        // Inspect Desktop & Downloads for large files, installers, and untouched items
         let desktop_downloads_items = Self::inspect_desktop_and_downloads(home);
 
-        // Build Quick Win Script & total expected immediate recovery
         let mut script_lines = vec!["# Cleora Quick Win Script (Safe to run)".to_string()];
         let mut quick_win_estimated_bytes = 0u64;
 
@@ -580,7 +561,6 @@ impl SpaceHogAdvisor {
                             .iter()
                             .any(|ext| lower_name.ends_with(&format!(".{ext}")));
 
-                    // Include items >= 5 MB, or installer/archive files >= 1 MB
                     if size_bytes < 5_000_000 && (!is_installer_or_archive || size_bytes < 1_000_000)
                     {
                         continue;
@@ -594,9 +574,9 @@ impl SpaceHogAdvisor {
                         .unwrap_or(0);
 
                     let badge = if is_installer_or_archive {
-                        "Installer / Archive".to_string()
+                        "Installer or Archive".to_string()
                     } else if days_untouched >= 180 {
-                        format!("Untouched {}d", days_untouched)
+                        format!("Untouched {} days", days_untouched)
                     } else if is_dir {
                         format!("{folder_label} Folder")
                     } else {
@@ -640,7 +620,6 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         let home = tmp.path();
 
-        // Create fake ~/.gradle with 2 MB and ~/Downloads with a 2 MB .iso installer
         fs::create_dir_all(home.join(".gradle/caches")).unwrap();
         fs::write(home.join(".gradle/caches/test.bin"), vec![0u8; 2_000_000]).unwrap();
 
@@ -650,6 +629,12 @@ mod tests {
         let report = SpaceHogAdvisor::analyze_with_home(home, None);
         assert_eq!(report.home_dir, home.to_string_lossy().to_string());
         assert!(report.space_hogs.iter().any(|h| h.id == "gradle"));
+        for hog in &report.space_hogs {
+            assert!(!hog.what_it_is.contains('-'));
+            assert!(!hog.what_it_is.contains('—'));
+            assert!(!hog.safety_badge.contains('-'));
+            assert!(!hog.safety_badge.contains('—'));
+        }
         assert_eq!(report.desktop_downloads_items.len(), 1);
         assert_eq!(report.desktop_downloads_items[0].name, "linux.iso");
         assert!(report.desktop_downloads_items[0].is_installer_or_archive);

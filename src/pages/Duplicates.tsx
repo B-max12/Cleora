@@ -61,7 +61,7 @@ export const DuplicatesPage: React.FC = () => {
         <Copy className="w-12 h-12 mx-auto stroke-1 text-accent" />
         <h3 className="text-sm font-semibold text-text">No duplicate files found yet</h3>
         <p className="text-xs max-w-md mx-auto">
-          Click "Scan Folder..." to scan your Desktop, Downloads, or Home folder for exact duplicate files (100 KB+). `.git` and `node_modules` are automatically excluded.
+          Click Scan Folder to scan your Desktop, Downloads, or Home folder for exact duplicate files 100 KB and larger. Git and build caches are automatically excluded.
         </p>
         <button
           type="button"
@@ -77,12 +77,12 @@ export const DuplicatesPage: React.FC = () => {
   const visibleGroups = duplicates.slice(0, visibleLimit);
 
   return (
-    <div className="p-8 max-w-5xl mx-auto space-y-6 select-none">
+    <div className="p-6 md:p-8 max-w-5xl mx-auto space-y-6 select-none">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-text">Duplicate Files Finder</h1>
           <p className="text-sm text-text-muted mt-1">
-            Exact byte-for-byte duplicate files (100 KB+) sorted largest-first. One primary copy is always kept safe.
+            Exact duplicate files 100 KB and larger sorted largest first. One primary copy is always kept safe.
           </p>
         </div>
         <div className="flex items-center gap-2.5">
@@ -111,7 +111,7 @@ export const DuplicatesPage: React.FC = () => {
       <div className="p-4 rounded-card bg-surface border border-border flex items-center justify-between text-xs">
         <span className="text-text-muted">
           Showing <strong>{visibleGroups.length}</strong> of{' '}
-          <strong>{duplicates.length}</strong> duplicate sets (`.git` and build caches excluded)
+          <strong>{duplicates.length}</strong> duplicate sets (Git and build caches excluded)
         </span>
         <span className="font-bold text-accent">
           Total Wasted Space: {formatBytes(totalWastedBytes)}
@@ -160,7 +160,7 @@ export const DuplicatesPage: React.FC = () => {
                     >
                       <div className="flex items-center gap-3 min-w-0">
                         {isPrimary ? (
-                          <div className="flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-success/15 text-success text-[10px] font-bold uppercase tracking-wider shrink-0">
+                          <div className="flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-success/15 text-success text-[10px] font-bold uppercase tracking-wider shrink-0">
                             <CheckCircle2 className="w-3.5 h-3.5" />
                             Keep Original
                           </div>
@@ -186,7 +186,7 @@ export const DuplicatesPage: React.FC = () => {
                             )}
                           </button>
                         )}
-                        <span className="font-mono text-xs text-text truncate">{filePath}</span>
+                        <span className="font-mono text-xs text-text break-all">{filePath}</span>
                       </div>
 
                       <div className="text-right shrink-0 flex items-center gap-2">
