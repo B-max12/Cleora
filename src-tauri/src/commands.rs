@@ -23,6 +23,8 @@ pub struct SystemOverview {
     pub app_name: String,
     pub app_version: String,
     pub os_name: String,
+    pub detected_os_label: String,
+    pub detected_package_managers: Vec<String>,
     pub home_dir: String,
     pub volumes_count: usize,
     pub db_status: String,
@@ -45,6 +47,8 @@ pub fn get_system_overview(_state: State<'_, AppState>) -> SystemOverview {
         app_name: "Cleora".into(),
         app_version: "0.2.0".into(),
         os_name: std::env::consts::OS.to_string(),
+        detected_os_label: ToolRunner::detect_os_label(),
+        detected_package_managers: ToolRunner::detect_package_managers(),
         home_dir,
         volumes_count: volumes.len(),
         db_status: "online".into(),
@@ -465,9 +469,9 @@ pub async fn list_software() -> Result<Vec<InstalledSoftware>, String> {
 
 #[tauri::command]
 pub async fn open_uninstaller(app_id: String, source: Option<String>) -> Result<String, String> {
-    let src = source.unwrap_or_default();
+    let src = source.unwrap_or_default().to_lowercase();
     tokio::task::spawn_blocking(move || {
-        if src.to_lowercase().contains("flatpak") {
+        if src.contains("flatpak") {
             let out = std::process::Command::new("flatpak")
                 .args(["uninstall", "-y", "--delete-data", &app_id])
                 .output()
@@ -477,9 +481,48 @@ pub async fn open_uninstaller(app_id: String, source: Option<String>) -> Result<
             } else {
                 Err(String::from_utf8_lossy(&out.stderr).to_string())
             }
-        } else if src.to_lowercase().contains("system") {
+        } else if src.contains("snap") {
             let out = std::process::Command::new("pkexec")
-                .args(["pacman", "-Rns", "--noconfirm", &app_id])
+                .args(["snap", "remove", "--purge", &app_id])
+                .output()
+                .map_err(|e| e.to_string())?;
+            if out.status.success() {
+                Ok(format!("Uninstalled Snap package {}", app_id))
+            } else {
+                Err(String::from_utf8_lossy(&out.stderr).to_string())
+            }
+        } else if src.contains("winget") {
+            let out = std::process::Command::new("winget")
+                .args(["uninstall", "--id", &app_id, "--purge", "--silent"])
+                .output()
+                .map_err(|e| e.to_string())?;
+            if out.status.success() {
+                Ok(format!("Uninstalled Windows application {}", app_id))
+            } else {
+                Err(String::from_utf8_lossy(&out.stderr).to_string())
+            }
+        } else if src.contains("homebrew") {
+            let out = std::process::Command::new("brew")
+                .args(["uninstall", "--zap", &app_id])
+                .output()
+                .map_err(|e| e.to_string())?;
+            if out.status.success() {
+                Ok(format!("Uninstalled Homebrew Cask {}", app_id))
+            } else {
+                Err(String::from_utf8_lossy(&out.stderr).to_string())
+            }
+        } else if src.contains("system") {
+            let (prog, args): (&str, Vec<&str>) = if ToolRunner::has_command("pacman") {
+                ("pkexec", vec!["pacman", "-Rns", "--noconfirm", &app_id])
+            } else if ToolRunner::has_command("apt-get") {
+                ("pkexec", vec!["apt-get", "purge", "--autoremove", "-y", &app_id])
+            } else if ToolRunner::has_command("dnf") {
+                ("pkexec", vec!["dnf", "remove", "-y", &app_id])
+            } else {
+                return Err("No supported system package manager detected.".into());
+            };
+            let out = std::process::Command::new(prog)
+                .args(args)
                 .output()
                 .map_err(|e| e.to_string())?;
             if out.status.success() {

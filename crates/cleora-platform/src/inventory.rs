@@ -1,3 +1,4 @@
+use crate::runner::ToolRunner;
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 use std::fs;
@@ -33,13 +34,14 @@ pub struct InstalledSoftware {
 }
 
 #[derive(Debug, Clone)]
-struct PacmanPkgMeta {
+struct SystemPkgMeta {
     version: String,
     description: String,
     installed_bytes: u64,
 }
 
 #[derive(Debug, Clone)]
+#[allow(dead_code)]
 struct DesktopEntrySpec {
     file_path: PathBuf,
     file_stem: String,
@@ -57,7 +59,15 @@ impl SoftwareInventoryProvider {
         {
             Self::list_linux_software()
         }
-        #[cfg(not(target_os = "linux"))]
+        #[cfg(target_os = "windows")]
+        {
+            Self::list_windows_software()
+        }
+        #[cfg(target_os = "macos")]
+        {
+            Self::list_macos_software()
+        }
+        #[cfg(not(any(target_os = "linux", target_os = "windows", target_os = "macos")))]
         {
             vec![]
         }
@@ -100,11 +110,84 @@ impl SoftwareInventoryProvider {
         total
     }
 
+    fn list_subdirs(root: &Path) -> Vec<(String, PathBuf)> {
+        let mut out = Vec::new();
+        if let Ok(entries) = fs::read_dir(root) {
+            for entry in entries.flatten() {
+                let p = entry.path();
+                if p.is_dir()
+                    && let Some(name) = p.file_name().map(|n| n.to_string_lossy().to_string())
+                {
+                    out.push((name.to_lowercase(), p));
+                }
+            }
+        }
+        out
+    }
+
+    fn find_matching_user_dirs(
+        display_name: &str,
+        pkg_or_id: &str,
+        config_dirs: &[(String, PathBuf)],
+        cache_dirs: &[(String, PathBuf)],
+        share_dirs: &[(String, PathBuf)],
+    ) -> Vec<SoftwareDataPath> {
+        let mut keywords: Vec<String> = Vec::new();
+        let dn_low = display_name.to_lowercase();
+        let id_low = pkg_or_id.to_lowercase();
+
+        for candidate in [
+            dn_low.replace(' ', ""),
+            dn_low.split_whitespace().next().unwrap_or("").to_string(),
+            id_low
+                .trim_end_matches("-bin")
+                .trim_end_matches("-nightly")
+                .trim_end_matches("-desktop")
+                .to_string(),
+            id_low.split('.').next_back().unwrap_or("").to_string(),
+        ] {
+            if candidate.len() >= 3
+                && !matches!(
+                    candidate.as_str(),
+                    "app" | "bin" | "org" | "com" | "net" | "the" | "gnu" | "gtk" | "gnome"
+                )
+                && !keywords.contains(&candidate)
+            {
+                keywords.push(candidate);
+            }
+        }
+
+        let mut results = Vec::new();
+        let mut seen = HashSet::new();
+
+        for (kind, dirs) in [
+            ("User Config", config_dirs),
+            ("User Cache", cache_dirs),
+            ("User App Data", share_dirs),
+        ] {
+            for (dir_name, path) in dirs {
+                if keywords.iter().any(|k| dir_name.contains(k)) {
+                    let p_str = path.to_string_lossy().to_string();
+                    if seen.insert(p_str.clone()) {
+                        let sz = Self::fast_dir_size(path, 10_000);
+                        if sz > 0 {
+                            results.push(SoftwareDataPath {
+                                path: p_str,
+                                kind: kind.to_string(),
+                                size_bytes: sz,
+                            });
+                        }
+                    }
+                }
+            }
+        }
+
+        results
+    }
+
     #[cfg(target_os = "linux")]
     fn list_linux_software() -> Vec<InstalledSoftware> {
-        let home = std::env::var("HOME")
-            .map(PathBuf::from)
-            .unwrap_or_else(|_| PathBuf::from("/tmp"));
+        let home = ToolRunner::home_dir();
 
         // Pre-index top-level user directories in ~/.config, ~/.cache, ~/.local/share
         let user_config_dirs = Self::list_subdirs(&home.join(".config"));
@@ -116,13 +199,14 @@ impl SoftwareInventoryProvider {
         let mut seen_pkgs: HashSet<String> = HashSet::new();
 
         // 1. Flatpak Desktop Applications
-        if let Ok(output) = Command::new("flatpak")
-            .args([
-                "list",
-                "--app",
-                "--columns=name,application,version,size,origin",
-            ])
-            .output()
+        if ToolRunner::has_command("flatpak")
+            && let Ok(output) = Command::new("flatpak")
+                .args([
+                    "list",
+                    "--app",
+                    "--columns=name,application,version,size,origin",
+                ])
+                .output()
             && output.status.success()
         {
             let text = String::from_utf8_lossy(&output.stdout);
@@ -208,7 +292,68 @@ impl SoftwareInventoryProvider {
             }
         }
 
-        // 2. Collect Desktop Entries (.desktop)
+        // 2. Snap Applications (Ubuntu / Snapd systems)
+        if ToolRunner::has_command("snap")
+            && let Ok(output) = Command::new("snap").args(["list"]).output()
+            && output.status.success()
+        {
+            let text = String::from_utf8_lossy(&output.stdout);
+            for line in text.lines().skip(1) {
+                let cols: Vec<&str> = line.split_whitespace().collect();
+                if cols.len() >= 2 {
+                    let snap_name = cols[0];
+                    if matches!(snap_name, "bare" | "core" | "core18" | "core20" | "core22" | "core24" | "snapd")
+                        || snap_name.starts_with("gnome-")
+                        || snap_name.starts_with("gtk-")
+                    {
+                        continue;
+                    }
+                    let display_name = Self::clean_label(snap_name);
+                    if seen_names.contains(&display_name.to_lowercase()) {
+                        continue;
+                    }
+                    let version = Some(Self::clean_label(cols[1]));
+                    let mut associated_paths = Vec::new();
+                    let snap_user_dir = home.join("snap").join(snap_name);
+                    if snap_user_dir.exists() {
+                        let sz = Self::fast_dir_size(&snap_user_dir, 20_000);
+                        associated_paths.push(SoftwareDataPath {
+                            path: snap_user_dir.to_string_lossy().to_string(),
+                            kind: "Snap User Data".to_string(),
+                            size_bytes: sz,
+                        });
+                    }
+                    let user_data_bytes: u64 =
+                        associated_paths.iter().map(|p| p.size_bytes).sum();
+                    seen_names.insert(display_name.to_lowercase());
+                    seen_pkgs.insert(snap_name.to_lowercase());
+
+                    apps.push(InstalledSoftware {
+                        id: snap_name.to_string(),
+                        display_name,
+                        package_name: Self::clean_label(snap_name),
+                        publisher: Some("Snap Package".to_string()),
+                        version,
+                        source: "Snap App".to_string(),
+                        uninstall_supported: true,
+                        estimated_size_bytes: None,
+                        user_data_bytes,
+                        total_footprint_bytes: user_data_bytes,
+                        desktop_file_path: None,
+                        exec_path: None,
+                        associated_paths,
+                        uninstall_command: Some(format!("sudo snap remove --purge {snap_name}")),
+                        complete_uninstall_command: format!("sudo snap remove --purge {snap_name}"),
+                        uninstall_steps: vec![
+                            format!("Purge Snap package {} and its snapshots", Self::clean_label(snap_name)),
+                            "Remove user configuration inside your Home snap folder".to_string(),
+                        ],
+                    });
+                }
+            }
+        }
+
+        // 3. Collect Desktop Entries (.desktop)
         let mut desktop_dirs = vec![
             PathBuf::from("/usr/share/applications"),
             PathBuf::from("/usr/local/share/applications"),
@@ -229,21 +374,31 @@ impl SoftwareInventoryProvider {
             }
         }
 
-        // 3. Batch-query Pacman ownership for system .desktop files
+        // 4. Detect Linux Package Manager (Pacman vs APT/DPKG vs DNF/RPM)
         let sys_desktop_paths: Vec<String> = desktop_specs
             .iter()
             .filter(|s| s.file_path.starts_with("/usr"))
             .map(|s| s.file_path.to_string_lossy().to_string())
             .collect();
 
-        let file_to_pkg = Self::query_pacman_owners(&sys_desktop_paths);
-        let unique_pkgs: Vec<String> = file_to_pkg
-            .values()
-            .cloned()
-            .collect::<HashSet<_>>()
-            .into_iter()
-            .collect();
-        let pkg_meta_map = Self::query_pacman_metadata(&unique_pkgs);
+        let (pkg_manager_kind, file_to_pkg, pkg_meta_map) = if ToolRunner::has_command("pacman") {
+            let owners = Self::query_pacman_owners(&sys_desktop_paths);
+            let unique_pkgs: Vec<String> = owners.values().cloned().collect::<HashSet<_>>().into_iter().collect();
+            let meta = Self::query_pacman_metadata(&unique_pkgs);
+            ("pacman", owners, meta)
+        } else if ToolRunner::has_command("dpkg") {
+            let owners = Self::query_dpkg_owners(&sys_desktop_paths);
+            let unique_pkgs: Vec<String> = owners.values().cloned().collect::<HashSet<_>>().into_iter().collect();
+            let meta = Self::query_dpkg_metadata(&unique_pkgs);
+            ("apt", owners, meta)
+        } else if ToolRunner::has_command("rpm") {
+            let owners = Self::query_rpm_owners(&sys_desktop_paths);
+            let unique_pkgs: Vec<String> = owners.values().cloned().collect::<HashSet<_>>().into_iter().collect();
+            let meta = Self::query_rpm_metadata(&unique_pkgs);
+            ("dnf", owners, meta)
+        } else {
+            ("none", HashMap::new(), HashMap::new())
+        };
 
         for spec in desktop_specs {
             if spec.is_flatpak {
@@ -256,7 +411,6 @@ impl SoftwareInventoryProvider {
 
             let path_str = spec.file_path.to_string_lossy().to_string();
             if let Some(pkg_name) = file_to_pkg.get(&path_str) {
-                // Skip duplicate entries from the same system package (e.g. multiple sub-launchers)
                 if seen_pkgs.contains(&pkg_name.to_lowercase()) {
                     continue;
                 }
@@ -278,7 +432,6 @@ impl SoftwareInventoryProvider {
                     &user_share_dirs,
                 );
 
-                // Also check if Exec points into /opt/<folder>
                 if let Some(exec) = &spec.exec_bin
                     && exec.starts_with("/opt/")
                 {
@@ -309,7 +462,13 @@ impl SoftwareInventoryProvider {
                 let effective_app_size = pkg_size.max(opt_bytes);
                 let total_footprint_bytes = effective_app_size + user_data_bytes;
 
-                let pkg_uninstall = format!("sudo pacman -Rns {pkg_name}");
+                let (pkg_uninstall, mgr_label) = match pkg_manager_kind {
+                    "pacman" => (format!("sudo pacman -Rns {pkg_name}"), "Pacman"),
+                    "apt" => (format!("sudo apt-get purge --autoremove {pkg_name}"), "APT"),
+                    "dnf" => (format!("sudo dnf remove {pkg_name}"), "DNF"),
+                    _ => (format!("sudo rm -rf \"{path_str}\""), "System"),
+                };
+
                 let data_paths_joined: Vec<String> = associated_paths
                     .iter()
                     .filter(|p| p.path.starts_with(home.to_string_lossy().as_ref()))
@@ -323,8 +482,9 @@ impl SoftwareInventoryProvider {
                 };
 
                 let mut steps = vec![format!(
-                    "Remove package {} and its unused dependencies using Pacman",
-                    Self::clean_label(pkg_name)
+                    "Remove package {} and unused dependencies using {}",
+                    Self::clean_label(pkg_name),
+                    mgr_label
                 )];
                 if !data_paths_joined.is_empty() {
                     steps.push(
@@ -356,7 +516,7 @@ impl SoftwareInventoryProvider {
                     uninstall_steps: steps,
                 });
             } else {
-                // Standalone / User / Opt application not owned by Pacman
+                // Standalone / User / Opt application
                 seen_names.insert(clean_name.to_lowercase());
 
                 let mut associated_paths = Self::find_matching_user_dirs(
@@ -419,7 +579,6 @@ impl SoftwareInventoryProvider {
                     }
                 }
 
-                // Include the user .desktop launcher file if inside ~/.local/share/applications
                 if spec.file_path.starts_with(&home) {
                     associated_paths.push(SoftwareDataPath {
                         path: path_str.clone(),
@@ -493,7 +652,6 @@ impl SoftwareInventoryProvider {
             }
         }
 
-        // Sort by total footprint largest first so heaviest desktop software is at the top
         apps.sort_by(|a, b| {
             b.total_footprint_bytes
                 .cmp(&a.total_footprint_bytes)
@@ -503,107 +661,198 @@ impl SoftwareInventoryProvider {
         apps
     }
 
-    #[cfg(target_os = "linux")]
-    fn list_subdirs(root: &Path) -> Vec<(String, PathBuf)> {
-        let mut out = Vec::new();
-        if let Ok(entries) = fs::read_dir(root) {
-            for entry in entries.flatten() {
-                let p = entry.path();
-                if p.is_dir()
-                    && let Some(name) = p.file_name().map(|n| n.to_string_lossy().to_string())
-                {
-                    out.push((name.to_lowercase(), p));
-                }
-            }
-        }
-        out
-    }
+    #[cfg(target_os = "windows")]
+    fn list_windows_software() -> Vec<InstalledSoftware> {
+        let local_app = std::env::var("LOCALAPPDATA")
+            .map(PathBuf::from)
+            .unwrap_or_else(|_| ToolRunner::home_dir().join("AppData/Local"));
+        let roaming_app = std::env::var("APPDATA")
+            .map(PathBuf::from)
+            .unwrap_or_else(|_| ToolRunner::home_dir().join("AppData/Roaming"));
 
-    #[cfg(target_os = "linux")]
-    fn find_matching_user_dirs(
-        display_name: &str,
-        pkg_or_id: &str,
-        config_dirs: &[(String, PathBuf)],
-        cache_dirs: &[(String, PathBuf)],
-        share_dirs: &[(String, PathBuf)],
-    ) -> Vec<SoftwareDataPath> {
-        let mut keywords: Vec<String> = Vec::new();
-        let dn_low = display_name.to_lowercase();
-        let id_low = pkg_or_id.to_lowercase();
+        let local_dirs = Self::list_subdirs(&local_app);
+        let roaming_dirs = Self::list_subdirs(&roaming_app);
 
-        for candidate in [
-            dn_low.replace(' ', ""),
-            dn_low.split_whitespace().next().unwrap_or("").to_string(),
-            id_low
-                .trim_end_matches("-bin")
-                .trim_end_matches("-nightly")
-                .trim_end_matches("-desktop")
-                .to_string(),
-            id_low.split('.').next_back().unwrap_or("").to_string(),
-        ] {
-            if candidate.len() >= 3
-                && !matches!(
-                    candidate.as_str(),
-                    "app" | "bin" | "org" | "com" | "net" | "the" | "gnu" | "gtk" | "gnome"
-                )
-                && !keywords.contains(&candidate)
-            {
-                keywords.push(candidate);
-            }
-        }
-
-        let mut results = Vec::new();
+        let mut apps = Vec::new();
         let mut seen = HashSet::new();
 
-        for (dir_name, path) in config_dirs {
-            if keywords.iter().any(|k| dir_name.contains(k)) {
-                let p_str = path.to_string_lossy().to_string();
-                if seen.insert(p_str.clone()) {
-                    let sz = Self::fast_dir_size(path, 10_000);
-                    if sz > 0 {
-                        results.push(SoftwareDataPath {
-                            path: p_str,
-                            kind: "User Config".to_string(),
-                            size_bytes: sz,
+        if ToolRunner::has_command("winget")
+            && let Ok(output) = Command::new("winget")
+                .args(["list", "--accept-source-agreements"])
+                .output()
+            && output.status.success()
+        {
+            let text = String::from_utf8_lossy(&output.stdout);
+            for line in text.lines() {
+                let trimmed = line.trim();
+                if trimmed.is_empty()
+                    || trimmed.starts_with("Name")
+                    || trimmed.starts_with("---")
+                {
+                    continue;
+                }
+                let cols: Vec<&str> = trimmed.split_whitespace().collect();
+                if cols.len() >= 2 {
+                    let pkg_id = cols[cols.len() - 2];
+                    let raw_name = cols[..cols.len().saturating_sub(2)].join(" ");
+                    if raw_name.is_empty() || !pkg_id.contains('.') {
+                        continue;
+                    }
+                    let display_name = Self::clean_label(&raw_name);
+                    if !seen.insert(pkg_id.to_lowercase()) {
+                        continue;
+                    }
+                    let associated_paths = Self::find_matching_user_dirs(
+                        &display_name,
+                        pkg_id,
+                        &roaming_dirs,
+                        &local_dirs,
+                        &[],
+                    );
+                    let user_data_bytes: u64 =
+                        associated_paths.iter().map(|p| p.size_bytes).sum();
+
+                    let uninstall_cmd = format!("winget uninstall --id \"{pkg_id}\" --purge");
+                    let complete_cmd = if associated_paths.is_empty() {
+                        uninstall_cmd.clone()
+                    } else {
+                        let ps_paths: Vec<String> = associated_paths
+                            .iter()
+                            .map(|p| format!("\"{}\"", p.path))
+                            .collect();
+                        format!(
+                            "{uninstall_cmd}; Remove-Item -Recurse -Force {}",
+                            ps_paths.join(", ")
+                        )
+                    };
+
+                    apps.push(InstalledSoftware {
+                        id: pkg_id.to_string(),
+                        display_name,
+                        package_name: Self::clean_label(pkg_id),
+                        publisher: Some("Windows Winget Package".to_string()),
+                        version: cols.last().map(|s| Self::clean_label(s)),
+                        source: "Winget App".to_string(),
+                        uninstall_supported: true,
+                        estimated_size_bytes: None,
+                        user_data_bytes,
+                        total_footprint_bytes: user_data_bytes,
+                        desktop_file_path: None,
+                        exec_path: None,
+                        associated_paths,
+                        uninstall_command: Some(uninstall_cmd),
+                        complete_uninstall_command: complete_cmd,
+                        uninstall_steps: vec![
+                            "Run Winget uninstall with purge to remove the Windows application"
+                                .to_string(),
+                            "Remove leftover AppData Roaming and Local folders".to_string(),
+                        ],
+                    });
+                }
+            }
+        }
+
+        apps.sort_by(|a, b| b.total_footprint_bytes.cmp(&a.total_footprint_bytes));
+        apps
+    }
+
+    #[cfg(target_os = "macos")]
+    fn list_macos_software() -> Vec<InstalledSoftware> {
+        let home = ToolRunner::home_dir();
+        let app_support = Self::list_subdirs(&home.join("Library/Application Support"));
+        let lib_caches = Self::list_subdirs(&home.join("Library/Caches"));
+        let lib_prefs = Self::list_subdirs(&home.join("Library/Preferences"));
+
+        let mut brew_casks = HashSet::new();
+        if ToolRunner::has_command("brew")
+            && let Ok(output) = Command::new("brew").args(["list", "--cask"]).output()
+            && output.status.success()
+        {
+            for line in String::from_utf8_lossy(&output.stdout).lines() {
+                brew_casks.insert(line.trim().to_lowercase());
+            }
+        }
+
+        let mut apps = Vec::new();
+        for app_root in [PathBuf::from("/Applications"), home.join("Applications")] {
+            if let Ok(entries) = fs::read_dir(&app_root) {
+                for entry in entries.flatten() {
+                    let path = entry.path();
+                    if path.extension().is_some_and(|e| e == "app") {
+                        let stem = path
+                            .file_stem()
+                            .map(|s| s.to_string_lossy().to_string())
+                            .unwrap_or_default();
+                        if stem.is_empty() {
+                            continue;
+                        }
+                        let display_name = Self::clean_label(&stem);
+                        let app_size = Self::fast_dir_size(&path, 25_000);
+                        let associated_paths = Self::find_matching_user_dirs(
+                            &display_name,
+                            &stem,
+                            &lib_prefs,
+                            &lib_caches,
+                            &app_support,
+                        );
+                        let user_data_bytes: u64 =
+                            associated_paths.iter().map(|p| p.size_bytes).sum();
+                        let cask_candidate = stem.to_lowercase().replace(' ', "-");
+                        let is_brew = brew_casks.contains(&cask_candidate);
+
+                        let uninstall_cmd = if is_brew {
+                            format!("brew uninstall --zap {cask_candidate}")
+                        } else {
+                            format!("rm -rf \"{}\"", path.display())
+                        };
+
+                        let mut all_paths = vec![format!("\"{}\"", path.display())];
+                        for p in &associated_paths {
+                            all_paths.push(format!("\"{}\"", p.path));
+                        }
+                        let complete_cmd = if is_brew {
+                            uninstall_cmd.clone()
+                        } else {
+                            format!("rm -rf {}", all_paths.join(" "))
+                        };
+
+                        apps.push(InstalledSoftware {
+                            id: if is_brew { cask_candidate } else { stem.clone() },
+                            display_name,
+                            package_name: Self::clean_label(&stem),
+                            publisher: Some(if is_brew {
+                                "Homebrew Cask".to_string()
+                            } else {
+                                "macOS Application".to_string()
+                            }),
+                            version: None,
+                            source: if is_brew {
+                                "Homebrew Cask".to_string()
+                            } else {
+                                "macOS App".to_string()
+                            },
+                            uninstall_supported: true,
+                            estimated_size_bytes: Some(app_size),
+                            user_data_bytes,
+                            total_footprint_bytes: app_size + user_data_bytes,
+                            desktop_file_path: None,
+                            exec_path: Some(path.to_string_lossy().to_string()),
+                            associated_paths,
+                            uninstall_command: Some(uninstall_cmd),
+                            complete_uninstall_command: complete_cmd,
+                            uninstall_steps: vec![
+                                "Remove the .app bundle from Applications".to_string(),
+                                "Clean associated Library Application Support and Caches folders"
+                                    .to_string(),
+                            ],
                         });
                     }
                 }
             }
         }
 
-        for (dir_name, path) in cache_dirs {
-            if keywords.iter().any(|k| dir_name.contains(k)) {
-                let p_str = path.to_string_lossy().to_string();
-                if seen.insert(p_str.clone()) {
-                    let sz = Self::fast_dir_size(path, 10_000);
-                    if sz > 0 {
-                        results.push(SoftwareDataPath {
-                            path: p_str,
-                            kind: "User Cache".to_string(),
-                            size_bytes: sz,
-                        });
-                    }
-                }
-            }
-        }
-
-        for (dir_name, path) in share_dirs {
-            if keywords.iter().any(|k| dir_name.contains(k)) {
-                let p_str = path.to_string_lossy().to_string();
-                if seen.insert(p_str.clone()) {
-                    let sz = Self::fast_dir_size(path, 10_000);
-                    if sz > 0 {
-                        results.push(SoftwareDataPath {
-                            path: p_str,
-                            kind: "User App Data".to_string(),
-                            size_bytes: sz,
-                        });
-                    }
-                }
-            }
-        }
-
-        results
+        apps.sort_by(|a, b| b.total_footprint_bytes.cmp(&a.total_footprint_bytes));
+        apps
     }
 
     #[cfg(target_os = "linux")]
@@ -612,7 +861,6 @@ impl SoftwareInventoryProvider {
         let file_stem = path.file_stem()?.to_string_lossy().to_string();
         let stem_low = file_stem.to_lowercase();
 
-        // Filter out internal URL handlers and GNOME settings sub-panels
         if stem_low.ends_with("url-handler")
             || stem_low.ends_with("-panel")
             || stem_low.starts_with("gnome-") && stem_low.ends_with("panel")
@@ -711,7 +959,7 @@ impl SoftwareInventoryProvider {
     }
 
     #[cfg(target_os = "linux")]
-    fn query_pacman_metadata(packages: &[String]) -> HashMap<String, PacmanPkgMeta> {
+    fn query_pacman_metadata(packages: &[String]) -> HashMap<String, SystemPkgMeta> {
         let mut map = HashMap::new();
         if packages.is_empty() {
             return map;
@@ -728,7 +976,7 @@ impl SoftwareInventoryProvider {
                     if !cur_name.is_empty() {
                         map.insert(
                             cur_name.clone(),
-                            PacmanPkgMeta {
+                            SystemPkgMeta {
                                 version: cur_ver.clone(),
                                 description: cur_desc.clone(),
                                 installed_bytes: cur_size,
@@ -758,12 +1006,123 @@ impl SoftwareInventoryProvider {
             if !cur_name.is_empty() {
                 map.insert(
                     cur_name,
-                    PacmanPkgMeta {
+                    SystemPkgMeta {
                         version: cur_ver,
                         description: cur_desc,
                         installed_bytes: cur_size,
                     },
                 );
+            }
+        }
+        map
+    }
+
+    #[cfg(target_os = "linux")]
+    fn query_dpkg_owners(desktop_paths: &[String]) -> HashMap<String, String> {
+        let mut map = HashMap::new();
+        if desktop_paths.is_empty() {
+            return map;
+        }
+        if let Ok(output) = Command::new("dpkg").arg("-S").args(desktop_paths).output() {
+            let stdout = String::from_utf8_lossy(&output.stdout);
+            for line in stdout.lines() {
+                if let Some((pkg_part, file_part)) = line.split_once(':') {
+                    let pkg = pkg_part.split(',').next().unwrap_or("").trim();
+                    if !pkg.is_empty() {
+                        map.insert(file_part.trim().to_string(), pkg.to_string());
+                    }
+                }
+            }
+        }
+        map
+    }
+
+    #[cfg(target_os = "linux")]
+    fn query_dpkg_metadata(packages: &[String]) -> HashMap<String, SystemPkgMeta> {
+        let mut map = HashMap::new();
+        if packages.is_empty() {
+            return map;
+        }
+        if let Ok(output) = Command::new("dpkg-query")
+            .args([
+                "-W",
+                "-f=${Package}\t${Version}\t${Installed-Size}\t${binary:Summary}\n",
+            ])
+            .args(packages)
+            .output()
+        {
+            let stdout = String::from_utf8_lossy(&output.stdout);
+            for line in stdout.lines() {
+                let cols: Vec<&str> = line.split('\t').collect();
+                if cols.len() >= 3 {
+                    let pkg = cols[0].trim().to_string();
+                    let ver = cols[1].trim().to_string();
+                    let kb: u64 = cols[2].trim().parse().unwrap_or(0);
+                    let desc = cols.get(3).map(|s| s.trim()).unwrap_or("").to_string();
+                    if !pkg.is_empty() {
+                        map.insert(
+                            pkg,
+                            SystemPkgMeta {
+                                version: ver,
+                                description: desc,
+                                installed_bytes: kb * 1024,
+                            },
+                        );
+                    }
+                }
+            }
+        }
+        map
+    }
+
+    #[cfg(target_os = "linux")]
+    fn query_rpm_owners(desktop_paths: &[String]) -> HashMap<String, String> {
+        let mut map = HashMap::new();
+        for p in desktop_paths {
+            if let Ok(output) = Command::new("rpm")
+                .args(["-qf", "--qf", "%{NAME}", p])
+                .output()
+                && output.status.success()
+            {
+                let pkg = String::from_utf8_lossy(&output.stdout).trim().to_string();
+                if !pkg.is_empty() && !pkg.contains("not owned") {
+                    map.insert(p.clone(), pkg);
+                }
+            }
+        }
+        map
+    }
+
+    #[cfg(target_os = "linux")]
+    fn query_rpm_metadata(packages: &[String]) -> HashMap<String, SystemPkgMeta> {
+        let mut map = HashMap::new();
+        if packages.is_empty() {
+            return map;
+        }
+        if let Ok(output) = Command::new("rpm")
+            .args(["-q", "--qf", "%{NAME}\t%{VERSION}\t%{SIZE}\t%{SUMMARY}\n"])
+            .args(packages)
+            .output()
+        {
+            let stdout = String::from_utf8_lossy(&output.stdout);
+            for line in stdout.lines() {
+                let cols: Vec<&str> = line.split('\t').collect();
+                if cols.len() >= 3 {
+                    let pkg = cols[0].trim().to_string();
+                    let ver = cols[1].trim().to_string();
+                    let bytes: u64 = cols[2].trim().parse().unwrap_or(0);
+                    let desc = cols.get(3).map(|s| s.trim()).unwrap_or("").to_string();
+                    if !pkg.is_empty() {
+                        map.insert(
+                            pkg,
+                            SystemPkgMeta {
+                                version: ver,
+                                description: desc,
+                                installed_bytes: bytes,
+                            },
+                        );
+                    }
+                }
             }
         }
         map

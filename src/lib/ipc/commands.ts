@@ -27,6 +27,8 @@ export async function apiGetSystemOverview(): Promise<SystemOverview> {
       app_name: 'Cleora',
       app_version: '0.2.0',
       os_name: 'linux',
+      detected_os_label: 'Linux',
+      detected_package_managers: ['Pacman', 'Flatpak'],
       home_dir: '/home/user',
       volumes_count: 2,
       db_status: 'online',
@@ -89,6 +91,8 @@ export async function apiGetSystemAudit(
 ): Promise<SystemAuditReport> {
   if (!isTauri) {
     return {
+      detected_os_label: 'Linux',
+      detected_package_managers: ['Pacman', 'Flatpak'],
       home_dir: '/home/user',
       generated_at: new Date().toISOString(),
       space_hogs: [

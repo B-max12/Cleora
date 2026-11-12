@@ -15,6 +15,8 @@ export interface SystemOverview {
   app_name: string;
   app_version: string;
   os_name: string;
+  detected_os_label: string;
+  detected_package_managers: string[];
   home_dir: string;
   volumes_count: number;
   db_status: string;
@@ -87,6 +89,8 @@ export interface LargeUserItem {
 }
 
 export interface SystemAuditReport {
+  detected_os_label: string;
+  detected_package_managers: string[];
   home_dir: string;
   generated_at: string;
   space_hogs: SpaceHogItem[];

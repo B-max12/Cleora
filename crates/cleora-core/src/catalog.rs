@@ -1,4 +1,4 @@
-use cleora_platform::VolumeProvider;
+use cleora_platform::{ToolRunner, VolumeProvider};
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -55,6 +55,8 @@ pub struct LargeUserItem {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SystemAuditReport {
+    pub detected_os_label: String,
+    pub detected_package_managers: Vec<String>,
     pub home_dir: String,
     pub generated_at: String,
     pub space_hogs: Vec<SpaceHogItem>,
@@ -82,10 +84,7 @@ struct ProbeSpec {
 
 impl SpaceHogAdvisor {
     pub fn home_dir() -> PathBuf {
-        std::env::var("HOME")
-            .or_else(|_| std::env::var("USERPROFILE"))
-            .map(PathBuf::from)
-            .unwrap_or_else(|_| PathBuf::from("/tmp"))
+        ToolRunner::home_dir()
     }
 
     /// Computes directory size quickly without following symlinks.
@@ -121,6 +120,12 @@ impl SpaceHogAdvisor {
     }
 
     pub fn analyze_with_home(home: &Path, extra_root: Option<&Path>) -> SystemAuditReport {
+        let detected_os_label = ToolRunner::detect_os_label();
+        let detected_package_managers = ToolRunner::detect_package_managers();
+
+        let is_win = cfg!(target_os = "windows");
+        let is_mac = cfg!(target_os = "macos");
+
         let mut specs = vec![
             ProbeSpec {
                 id: "desktop",
@@ -131,9 +136,11 @@ impl SpaceHogAdvisor {
                 action_id: None,
                 action_label: None,
                 requires_root: false,
-                commands: vec![
-                    "du -sh ~/Desktop/* | sort -hr | head -10".into(),
-                ],
+                commands: if is_win {
+                    vec!["Get-ChildItem \"$env:USERPROFILE\\Desktop\" | Sort-Object Length -Descending | Select-Object -First 10 Name, Length".into()]
+                } else {
+                    vec!["du -sh ~/Desktop/* | sort -hr | head -10".into()]
+                },
                 reclaim_ratio: 0.0,
             },
             ProbeSpec {
@@ -145,9 +152,11 @@ impl SpaceHogAdvisor {
                 action_id: None,
                 action_label: None,
                 requires_root: false,
-                commands: vec![
-                    "du -sh ~/Downloads/* | sort -hr | head -10".into(),
-                ],
+                commands: if is_win {
+                    vec!["Get-ChildItem \"$env:USERPROFILE\\Downloads\" | Sort-Object Length -Descending | Select-Object -First 10 Name, Length".into()]
+                } else {
+                    vec!["du -sh ~/Downloads/* | sort -hr | head -10".into()]
+                },
                 reclaim_ratio: 0.0,
             },
             ProbeSpec {
@@ -159,122 +168,14 @@ impl SpaceHogAdvisor {
                 action_id: Some("gradle-cache-clean"),
                 action_label: Some("Clean Gradle Caches"),
                 requires_root: false,
-                commands: vec![
-                    "rm -rf ~/.gradle/caches/".into(),
-                    "find ~/.gradle/caches -type f -mtime +30 -delete".into(),
-                ],
-                reclaim_ratio: 0.85,
-            },
-            ProbeSpec {
-                id: "flatpak-sys",
-                path: PathBuf::from("/var/lib/flatpak"),
-                what_it_is: "Flatpak application runtimes and shared system data",
-                tier: "immediate",
-                safety_badge: "Safe Tool Clean",
-                action_id: Some("flatpak-unused"),
-                action_label: Some("Remove Unused Runtimes"),
-                requires_root: false,
-                commands: vec![
-                    "flatpak uninstall --unused".into(),
-                    "flatpak repair --user".into(),
-                ],
-                reclaim_ratio: 0.30,
-            },
-            ProbeSpec {
-                id: "pacman-cache",
-                path: PathBuf::from("/var/cache/pacman"),
-                what_it_is: "Cached system package files managed by Pacman",
-                tier: "immediate",
-                safety_badge: "Safe Admin Clean",
-                action_id: Some("pacman-clean"),
-                action_label: Some("Clean Pacman Cache"),
-                requires_root: true,
-                commands: vec![
-                    "sudo pacman -Sc".into(),
-                    "sudo pacman -Scc".into(),
-                ],
-                reclaim_ratio: 0.90,
-            },
-            ProbeSpec {
-                id: "apt-cache",
-                path: PathBuf::from("/var/cache/apt/archives"),
-                what_it_is: "Cached system package archives managed by APT",
-                tier: "immediate",
-                safety_badge: "Safe Admin Clean",
-                action_id: Some("apt-clean"),
-                action_label: Some("Clean APT Cache"),
-                requires_root: true,
-                commands: vec!["sudo apt-get clean".into(), "sudo apt-get autoremove".into()],
-                reclaim_ratio: 0.95,
-            },
-            ProbeSpec {
-                id: "android-studio",
-                path: PathBuf::from("/opt/android-studio"),
-                what_it_is: "Android Studio IDE installation directory",
-                tier: "medium_term",
-                safety_badge: "Installed IDE",
-                action_id: None,
-                action_label: None,
-                requires_root: false,
-                commands: vec![
-                    "sudo rm -rf /opt/android-studio".into(),
-                ],
-                reclaim_ratio: 0.0,
-            },
-            ProbeSpec {
-                id: "android-sdk",
-                path: home.join("Android"),
-                what_it_is: "Android SDK platform tools and emulator system images",
-                tier: "medium_term",
-                safety_badge: "Safe Drive Move",
-                action_id: None,
-                action_label: None,
-                requires_root: false,
-                commands: vec![
-                    "mv ~/Android /mnt/hdd/Android && ln -s /mnt/hdd/Android ~/Android".into(),
-                ],
-                reclaim_ratio: 0.50,
-            },
-            ProbeSpec {
-                id: "android-avd",
-                path: home.join(".android"),
-                what_it_is: "Android Virtual Devices emulators and build caches",
-                tier: "medium_term",
-                safety_badge: "Safe Cache Clean",
-                action_id: Some("android-avd-clean"),
-                action_label: Some("Clean Android Cache"),
-                requires_root: false,
-                commands: vec![
-                    "rm -rf ~/.android/cache ~/.android/build-cache".into(),
-                ],
-                reclaim_ratio: 0.40,
-            },
-            ProbeSpec {
-                id: "flatpak-user",
-                path: home.join(".var"),
-                what_it_is: "Flatpak user data and per application sandbox caches",
-                tier: "medium_term",
-                safety_badge: "Review App Data",
-                action_id: None,
-                action_label: None,
-                requires_root: false,
-                commands: vec![
-                    "du -sh ~/.var/app/* | sort -hr | head -10".into(),
-                ],
-                reclaim_ratio: 0.35,
-            },
-            ProbeSpec {
-                id: "general-cache",
-                path: home.join(".cache"),
-                what_it_is: "General application caches for browsers, pip, npm, and thumbnails",
-                tier: "immediate",
-                safety_badge: "Safe Cache Clean",
-                action_id: Some("user-cache-clean"),
-                action_label: Some("Clean App Caches"),
-                requires_root: false,
-                commands: vec![
-                    "rm -rf ~/.cache/google-chrome ~/.cache/mozilla ~/.cache/pip ~/.cache/npm".into(),
-                ],
+                commands: if is_win {
+                    vec!["Remove-Item -Recurse -Force \"$env:USERPROFILE\\.gradle\\caches\\*\"".into()]
+                } else {
+                    vec![
+                        "rm -rf ~/.gradle/caches/".into(),
+                        "find ~/.gradle/caches -type f -mtime +30 -delete".into(),
+                    ]
+                },
                 reclaim_ratio: 0.85,
             },
             ProbeSpec {
@@ -286,9 +187,11 @@ impl SpaceHogAdvisor {
                 action_id: Some("cargo-cache-clean"),
                 action_label: Some("Clean Cargo Cache"),
                 requires_root: false,
-                commands: vec![
-                    "rm -rf ~/.cargo/registry/cache/* ~/.cargo/git/db/*".into(),
-                ],
+                commands: if is_win {
+                    vec!["Remove-Item -Recurse -Force \"$env:USERPROFILE\\.cargo\\registry\\cache\\*\", \"$env:USERPROFILE\\.cargo\\git\\db\\*\"".into()]
+                } else {
+                    vec!["rm -rf ~/.cargo/registry/cache/* ~/.cargo/git/db/*".into()]
+                },
                 reclaim_ratio: 0.70,
             },
             ProbeSpec {
@@ -307,68 +210,329 @@ impl SpaceHogAdvisor {
                 reclaim_ratio: 0.95,
             },
             ProbeSpec {
-                id: "pub-cache",
-                path: home.join(".pub-cache"),
-                what_it_is: "Flutter and Dart pub package cache",
-                tier: "immediate",
-                safety_badge: "Safe Cache Clean",
-                action_id: Some("pub-cache-clean"),
-                action_label: Some("Clean Pub Cache"),
-                requires_root: false,
-                commands: vec![
-                    "rm -rf ~/.pub-cache ~/.dartServer".into(),
-                ],
-                reclaim_ratio: 0.90,
-            },
-            ProbeSpec {
-                id: "docker-data",
-                path: home.join(".local/share/docker"),
-                what_it_is: "Docker rootless images, containers, and build cache",
+                id: "android-avd",
+                path: home.join(".android"),
+                what_it_is: "Android Virtual Devices emulators and build caches",
                 tier: "medium_term",
-                safety_badge: "Safe Tool Clean",
-                action_id: Some("docker-prune"),
-                action_label: Some("Prune Docker"),
+                safety_badge: "Safe Cache Clean",
+                action_id: Some("android-avd-clean"),
+                action_label: Some("Clean Android Cache"),
                 requires_root: false,
-                commands: vec![
-                    "docker system prune -f".into(),
-                    "docker builder prune -f".into(),
-                ],
-                reclaim_ratio: 0.50,
-            },
-            ProbeSpec {
-                id: "journal-logs",
-                path: PathBuf::from("/var/log/journal"),
-                what_it_is: "Systemd journal diagnostic logs",
-                tier: "immediate",
-                safety_badge: "Safe Log Clean",
-                action_id: Some("journal-vacuum"),
-                action_label: Some("Vacuum Logs"),
-                requires_root: true,
-                commands: vec![
-                    "sudo journalctl --vacuum-time=2weeks".into(),
-                ],
-                reclaim_ratio: 0.80,
-            },
-            ProbeSpec {
-                id: "os-trash",
-                path: home.join(".local/share/Trash"),
-                what_it_is: "Deleted files waiting in your OS Trash",
-                tier: "immediate",
-                safety_badge: "Safe Trash Empty",
-                action_id: Some("empty-trash"),
-                action_label: Some("Empty Trash Now"),
-                requires_root: false,
-                commands: vec![
-                    "rm -rf ~/.local/share/Trash/files/* ~/.local/share/Trash/info/*".into(),
-                ],
-                reclaim_ratio: 1.0,
+                commands: if is_win {
+                    vec!["Remove-Item -Recurse -Force \"$env:USERPROFILE\\.android\\cache\", \"$env:USERPROFILE\\.android\\build-cache\"".into()]
+                } else {
+                    vec!["rm -rf ~/.android/cache ~/.android/build-cache".into()]
+                },
+                reclaim_ratio: 0.40,
             },
         ];
+
+        if is_win {
+            let local_app = std::env::var("LOCALAPPDATA")
+                .map(PathBuf::from)
+                .unwrap_or_else(|_| home.join("AppData/Local"));
+
+            specs.extend([
+                ProbeSpec {
+                    id: "win-temp",
+                    path: local_app.join("Temp"),
+                    what_it_is: "Windows temporary files and installer leftovers",
+                    tier: "immediate",
+                    safety_badge: "Safe Cache Clean",
+                    action_id: Some("user-cache-clean"),
+                    action_label: Some("Clean App Caches"),
+                    requires_root: false,
+                    commands: vec![
+                        "Remove-Item -Recurse -Force \"$env:LOCALAPPDATA\\Temp\\*\"".into(),
+                        "Clear-RecycleBin -Force".into(),
+                    ],
+                    reclaim_ratio: 0.90,
+                },
+                ProbeSpec {
+                    id: "pub-cache",
+                    path: local_app.join("Pub/Cache"),
+                    what_it_is: "Flutter and Dart pub package cache",
+                    tier: "immediate",
+                    safety_badge: "Safe Cache Clean",
+                    action_id: Some("pub-cache-clean"),
+                    action_label: Some("Clean Pub Cache"),
+                    requires_root: false,
+                    commands: vec!["Remove-Item -Recurse -Force \"$env:LOCALAPPDATA\\Pub\\Cache\"".into()],
+                    reclaim_ratio: 0.90,
+                },
+                ProbeSpec {
+                    id: "android-sdk",
+                    path: local_app.join("Android/Sdk"),
+                    what_it_is: "Android SDK platform tools and emulator system images",
+                    tier: "medium_term",
+                    safety_badge: "Safe Drive Move",
+                    action_id: None,
+                    action_label: None,
+                    requires_root: false,
+                    commands: vec!["Move-Item \"$env:LOCALAPPDATA\\Android\" \"D:\\Android\"; cmd /c mklink /J \"$env:LOCALAPPDATA\\Android\" \"D:\\Android\"".into()],
+                    reclaim_ratio: 0.50,
+                },
+            ]);
+        } else if is_mac {
+            specs.extend([
+                ProbeSpec {
+                    id: "mac-caches",
+                    path: home.join("Library/Caches"),
+                    what_it_is: "macOS application, browser, and developer caches",
+                    tier: "immediate",
+                    safety_badge: "Safe Cache Clean",
+                    action_id: Some("user-cache-clean"),
+                    action_label: Some("Clean App Caches"),
+                    requires_root: false,
+                    commands: vec!["rm -rf ~/Library/Caches/Google ~/Library/Caches/pip ~/Library/Caches/npm".into()],
+                    reclaim_ratio: 0.85,
+                },
+                ProbeSpec {
+                    id: "xcode-derived",
+                    path: home.join("Library/Developer/Xcode/DerivedData"),
+                    what_it_is: "Xcode build intermediates and index data",
+                    tier: "immediate",
+                    safety_badge: "Safe Cache Clean",
+                    action_id: Some("xcode-clean"),
+                    action_label: Some("Clean Xcode DerivedData"),
+                    requires_root: false,
+                    commands: vec!["rm -rf ~/Library/Developer/Xcode/DerivedData/*".into()],
+                    reclaim_ratio: 0.95,
+                },
+                ProbeSpec {
+                    id: "brew-cache",
+                    path: home.join("Library/Caches/Homebrew"),
+                    what_it_is: "Homebrew downloaded formula and cask archives",
+                    tier: "immediate",
+                    safety_badge: "Safe Tool Clean",
+                    action_id: Some("brew-clean"),
+                    action_label: Some("Clean Homebrew Cache"),
+                    requires_root: false,
+                    commands: vec!["brew cleanup --prune=all".into()],
+                    reclaim_ratio: 0.90,
+                },
+                ProbeSpec {
+                    id: "pub-cache",
+                    path: home.join(".pub-cache"),
+                    what_it_is: "Flutter and Dart pub package cache",
+                    tier: "immediate",
+                    safety_badge: "Safe Cache Clean",
+                    action_id: Some("pub-cache-clean"),
+                    action_label: Some("Clean Pub Cache"),
+                    requires_root: false,
+                    commands: vec!["rm -rf ~/.pub-cache ~/.dartServer".into()],
+                    reclaim_ratio: 0.90,
+                },
+                ProbeSpec {
+                    id: "os-trash",
+                    path: home.join(".Trash"),
+                    what_it_is: "Deleted files waiting in your macOS Trash",
+                    tier: "immediate",
+                    safety_badge: "Safe Trash Empty",
+                    action_id: Some("empty-trash"),
+                    action_label: Some("Empty Trash Now"),
+                    requires_root: false,
+                    commands: vec!["rm -rf ~/.Trash/*".into()],
+                    reclaim_ratio: 1.0,
+                },
+            ]);
+        } else {
+            // Linux: probe common user caches + detected distro package caches
+            specs.extend([
+                ProbeSpec {
+                    id: "flatpak-sys",
+                    path: PathBuf::from("/var/lib/flatpak"),
+                    what_it_is: "Flatpak application runtimes and shared system data",
+                    tier: "immediate",
+                    safety_badge: "Safe Tool Clean",
+                    action_id: Some("flatpak-unused"),
+                    action_label: Some("Remove Unused Runtimes"),
+                    requires_root: false,
+                    commands: vec![
+                        "flatpak uninstall --unused".into(),
+                        "flatpak repair --user".into(),
+                    ],
+                    reclaim_ratio: 0.30,
+                },
+                ProbeSpec {
+                    id: "pacman-cache",
+                    path: PathBuf::from("/var/cache/pacman"),
+                    what_it_is: "Cached system package files managed by Pacman",
+                    tier: "immediate",
+                    safety_badge: "Safe Admin Clean",
+                    action_id: Some("pacman-clean"),
+                    action_label: Some("Clean Pacman Cache"),
+                    requires_root: true,
+                    commands: vec![
+                        "sudo pacman -Sc".into(),
+                        "sudo pacman -Scc".into(),
+                    ],
+                    reclaim_ratio: 0.90,
+                },
+                ProbeSpec {
+                    id: "apt-cache",
+                    path: PathBuf::from("/var/cache/apt/archives"),
+                    what_it_is: "Cached system package archives managed by APT",
+                    tier: "immediate",
+                    safety_badge: "Safe Admin Clean",
+                    action_id: Some("apt-clean"),
+                    action_label: Some("Clean APT Cache"),
+                    requires_root: true,
+                    commands: vec!["sudo apt-get clean".into(), "sudo apt-get autoremove".into()],
+                    reclaim_ratio: 0.95,
+                },
+                ProbeSpec {
+                    id: "dnf-cache",
+                    path: PathBuf::from("/var/cache/dnf"),
+                    what_it_is: "Cached system package metadata and RPM files managed by DNF",
+                    tier: "immediate",
+                    safety_badge: "Safe Admin Clean",
+                    action_id: Some("dnf-clean"),
+                    action_label: Some("Clean DNF Cache"),
+                    requires_root: true,
+                    commands: vec!["sudo dnf clean packages".into()],
+                    reclaim_ratio: 0.90,
+                },
+                ProbeSpec {
+                    id: "zypper-cache",
+                    path: PathBuf::from("/var/cache/zypp"),
+                    what_it_is: "Cached repository packages managed by Zypper",
+                    tier: "immediate",
+                    safety_badge: "Safe Admin Clean",
+                    action_id: Some("zypper-clean"),
+                    action_label: Some("Clean Zypper Cache"),
+                    requires_root: true,
+                    commands: vec!["sudo zypper clean --all".into()],
+                    reclaim_ratio: 0.90,
+                },
+                ProbeSpec {
+                    id: "snap-cache",
+                    path: PathBuf::from("/var/lib/snapd"),
+                    what_it_is: "Snap application packages and retained revision snapshots",
+                    tier: "medium_term",
+                    safety_badge: "Review Snap Revisions",
+                    action_id: None,
+                    action_label: None,
+                    requires_root: true,
+                    commands: vec!["snap list --all".into()],
+                    reclaim_ratio: 0.25,
+                },
+                ProbeSpec {
+                    id: "android-studio",
+                    path: PathBuf::from("/opt/android-studio"),
+                    what_it_is: "Android Studio IDE installation directory",
+                    tier: "medium_term",
+                    safety_badge: "Installed IDE",
+                    action_id: None,
+                    action_label: None,
+                    requires_root: false,
+                    commands: vec!["sudo rm -rf /opt/android-studio".into()],
+                    reclaim_ratio: 0.0,
+                },
+                ProbeSpec {
+                    id: "android-sdk",
+                    path: home.join("Android"),
+                    what_it_is: "Android SDK platform tools and emulator system images",
+                    tier: "medium_term",
+                    safety_badge: "Safe Drive Move",
+                    action_id: None,
+                    action_label: None,
+                    requires_root: false,
+                    commands: vec!["mv ~/Android /mnt/hdd/Android && ln -s /mnt/hdd/Android ~/Android".into()],
+                    reclaim_ratio: 0.50,
+                },
+                ProbeSpec {
+                    id: "flatpak-user",
+                    path: home.join(".var"),
+                    what_it_is: "Flatpak user data and per application sandbox caches",
+                    tier: "medium_term",
+                    safety_badge: "Review App Data",
+                    action_id: None,
+                    action_label: None,
+                    requires_root: false,
+                    commands: vec!["du -sh ~/.var/app/* | sort -hr | head -10".into()],
+                    reclaim_ratio: 0.35,
+                },
+                ProbeSpec {
+                    id: "general-cache",
+                    path: home.join(".cache"),
+                    what_it_is: "General application caches for browsers, pip, npm, and thumbnails",
+                    tier: "immediate",
+                    safety_badge: "Safe Cache Clean",
+                    action_id: Some("user-cache-clean"),
+                    action_label: Some("Clean App Caches"),
+                    requires_root: false,
+                    commands: vec![
+                        "rm -rf ~/.cache/google-chrome ~/.cache/mozilla ~/.cache/pip ~/.cache/npm".into(),
+                    ],
+                    reclaim_ratio: 0.85,
+                },
+                ProbeSpec {
+                    id: "pub-cache",
+                    path: home.join(".pub-cache"),
+                    what_it_is: "Flutter and Dart pub package cache",
+                    tier: "immediate",
+                    safety_badge: "Safe Cache Clean",
+                    action_id: Some("pub-cache-clean"),
+                    action_label: Some("Clean Pub Cache"),
+                    requires_root: false,
+                    commands: vec!["rm -rf ~/.pub-cache ~/.dartServer".into()],
+                    reclaim_ratio: 0.90,
+                },
+                ProbeSpec {
+                    id: "docker-data",
+                    path: home.join(".local/share/docker"),
+                    what_it_is: "Docker rootless images, containers, and build cache",
+                    tier: "medium_term",
+                    safety_badge: "Safe Tool Clean",
+                    action_id: Some("docker-prune"),
+                    action_label: Some("Prune Docker"),
+                    requires_root: false,
+                    commands: vec![
+                        "docker system prune -f".into(),
+                        "docker builder prune -f".into(),
+                    ],
+                    reclaim_ratio: 0.50,
+                },
+                ProbeSpec {
+                    id: "journal-logs",
+                    path: PathBuf::from("/var/log/journal"),
+                    what_it_is: "Systemd journal diagnostic logs",
+                    tier: "immediate",
+                    safety_badge: "Safe Log Clean",
+                    action_id: Some("journal-vacuum"),
+                    action_label: Some("Vacuum Logs"),
+                    requires_root: true,
+                    commands: vec!["sudo journalctl --vacuum-time=2weeks".into()],
+                    reclaim_ratio: 0.80,
+                },
+                ProbeSpec {
+                    id: "os-trash",
+                    path: home.join(".local/share/Trash"),
+                    what_it_is: "Deleted files waiting in your OS Trash",
+                    tier: "immediate",
+                    safety_badge: "Safe Trash Empty",
+                    action_id: Some("empty-trash"),
+                    action_label: Some("Empty Trash Now"),
+                    requires_root: false,
+                    commands: vec!["rm -rf ~/.local/share/Trash/files/* ~/.local/share/Trash/info/*".into()],
+                    reclaim_ratio: 1.0,
+                },
+            ]);
+        }
 
         if let Some(root) = extra_root
             && root != home
             && !specs.iter().any(|s| s.path == root)
         {
+            let inspect_cmd = if is_win {
+                format!(
+                    "Get-ChildItem \"{}\" | Sort-Object Length -Descending | Select-Object -First 10 Name, Length",
+                    root.display()
+                )
+            } else {
+                format!("du -sh \"{}\"/* | sort -hr | head -10", root.display())
+            };
             specs.push(ProbeSpec {
                 id: "custom-scope",
                 path: root.to_path_buf(),
@@ -378,10 +542,7 @@ impl SpaceHogAdvisor {
                 action_id: None,
                 action_label: None,
                 requires_root: false,
-                commands: vec![format!(
-                    "du -sh \"{}\"/* | sort -hr | head -10",
-                    root.display()
-                )],
+                commands: vec![inspect_cmd],
                 reclaim_ratio: 0.0,
             });
         }
@@ -417,6 +578,7 @@ impl SpaceHogAdvisor {
             .into_iter()
             .filter(|v| {
                 v.mount_point != "/"
+                    && v.mount_point != "C:\\"
                     && v.mount_point != "/boot"
                     && v.mount_point != "/boot/efi"
                     && !v.mount_point.starts_with("/snap")
@@ -478,6 +640,17 @@ impl SpaceHogAdvisor {
                         let dst_path = Path::new(&best_drive.mount_point).join(folder_name);
                         let src_str = src_path.to_string_lossy().to_string();
                         let dst_str = dst_path.to_string_lossy().to_string();
+                        let move_cmds = if is_win {
+                            vec![
+                                format!("Move-Item \"{src_str}\" \"{dst_str}\""),
+                                format!("cmd /c mklink /J \"{src_str}\" \"{dst_str}\""),
+                            ]
+                        } else {
+                            vec![
+                                format!("mv \"{src_str}\" \"{dst_str}\""),
+                                format!("ln -s \"{dst_str}\" \"{src_str}\""),
+                            ]
+                        };
                         move_suggestions.push(DriveMoveSuggestion {
                             id: id.to_string(),
                             title: format!("Move {title}"),
@@ -486,10 +659,7 @@ impl SpaceHogAdvisor {
                             target_free_bytes: best_drive.available_bytes,
                             target_path: dst_str.clone(),
                             size_bytes: sz,
-                            commands: vec![
-                                format!("mv \"{src_str}\" \"{dst_str}\""),
-                                format!("ln -s \"{dst_str}\" \"{src_str}\""),
-                            ],
+                            commands: move_cmds,
                         });
                     }
                 }
@@ -511,6 +681,8 @@ impl SpaceHogAdvisor {
         }
 
         SystemAuditReport {
+            detected_os_label,
+            detected_package_managers,
             home_dir: home.to_string_lossy().to_string(),
             generated_at: chrono::Utc::now().to_rfc3339(),
             space_hogs,
@@ -527,7 +699,7 @@ impl SpaceHogAdvisor {
         let now = SystemTime::now();
         let installer_exts = [
             "iso", "appimage", "deb", "rpm", "zip", "gz", "xz", "tgz", "7z", "rar", "dmg", "exe",
-            "apk", "tar", "zst",
+            "msi", "pkg", "apk", "tar", "zst",
         ];
 
         for folder_label in ["Desktop", "Downloads"] {
@@ -627,6 +799,7 @@ mod tests {
         fs::write(home.join("Downloads/linux.iso"), vec![0u8; 2_500_000]).unwrap();
 
         let report = SpaceHogAdvisor::analyze_with_home(home, None);
+        assert!(!report.detected_os_label.is_empty());
         assert_eq!(report.home_dir, home.to_string_lossy().to_string());
         assert!(report.space_hogs.iter().any(|h| h.id == "gradle"));
         for hog in &report.space_hogs {

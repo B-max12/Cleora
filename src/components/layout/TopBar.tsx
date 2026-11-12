@@ -1,7 +1,7 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useAppStore } from '../../stores/appStore';
 import { apiCheckLowDiskSpace, apiGetSystemOverview } from '../../lib/ipc/commands';
-import { formatBytes } from '../../lib/format/bytes';
+import { formatBytes, cleanDisplayText } from '../../lib/format/bytes';
 import {
   Sun,
   Moon,
@@ -9,6 +9,7 @@ import {
   ShieldCheck,
   ClipboardCheck,
   AlertTriangle,
+  Cpu,
 } from 'lucide-react';
 
 export const TopBar: React.FC = () => {
@@ -24,10 +25,18 @@ export const TopBar: React.FC = () => {
     setHomeDir,
   } = useAppStore();
 
+  const [osBadge, setOsBadge] = useState<string>('');
+
   useEffect(() => {
     apiGetSystemOverview()
       .then((ov) => {
         if (ov.home_dir) setHomeDir(ov.home_dir);
+        if (ov.detected_os_label) {
+          const mgrs = ov.detected_package_managers?.length
+            ? ` | ${ov.detected_package_managers.join(', ')}`
+            : '';
+          setOsBadge(cleanDisplayText(`${ov.detected_os_label}${mgrs}`));
+        }
       })
       .catch(() => {});
     apiCheckLowDiskSpace()
@@ -63,6 +72,12 @@ export const TopBar: React.FC = () => {
           <ShieldCheck className="w-3.5 h-3.5 text-success shrink-0" />
           <span>Safe Mode Active</span>
         </span>
+        {osBadge && (
+          <span className="text-xs text-text-muted px-2.5 py-0.5 rounded-md bg-surface-raised border border-border hidden lg:flex items-center gap-1.5 whitespace-nowrap shrink-0">
+            <Cpu className="w-3.5 h-3.5 text-accent shrink-0" />
+            <span>{osBadge}</span>
+          </span>
+        )}
         {lowDiskAlert?.has_low_disk && (
           <button
             type="button"

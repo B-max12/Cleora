@@ -289,6 +289,21 @@ export const OverviewPage: React.FC = () => {
           <p className="text-sm text-text-muted mt-1 max-w-2xl">
             Plain English breakdown of your biggest space users, one click safe cache cleanups, Desktop and Downloads inspector, and installed software uninstaller.
           </p>
+          {auditReport?.detected_os_label && (
+            <div className="mt-2.5 flex flex-wrap items-center gap-2">
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md bg-accent/10 border border-accent/25 text-accent text-xs font-medium whitespace-nowrap shrink-0">
+                <span>Detected OS: {cleanDisplayText(auditReport.detected_os_label)}</span>
+              </span>
+              {auditReport.detected_package_managers.map((mgr) => (
+                <span
+                  key={mgr}
+                  className="inline-flex items-center px-2.5 py-0.5 rounded-md bg-surface-raised border border-border text-text-muted text-xs font-medium whitespace-nowrap shrink-0"
+                >
+                  {cleanDisplayText(mgr)}
+                </span>
+              ))}
+            </div>
+          )}
         </div>
         <div className="flex flex-wrap items-center gap-2.5">
           {auditReport?.generated_at && (
