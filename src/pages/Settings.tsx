@@ -235,8 +235,19 @@ export const SettingsPage: React.FC = () => {
         {/* Application About */}
         <div className="p-6 rounded-card bg-surface border border-border space-y-2 text-xs text-text-muted">
           <h3 className="text-sm font-bold text-text mb-2">About Cleora</h3>
+          <div className="flex items-center gap-3 pb-2">
+            <img
+              src="/logo.png"
+              alt="Cleora Logo"
+              className="w-10 h-10 rounded-card object-contain shrink-0"
+            />
+            <div>
+              <div className="font-bold text-text text-sm">Cleora v0.1.0</div>
+              <div className="text-[11px] text-text-muted">Storage Advisor and Safe Cleanup Engine</div>
+            </div>
+          </div>
           <p>
-            <strong>Version:</strong> 0.2.0 (Storage Advisor and Safe Cleanup Engine)
+            <strong>Version:</strong> v0.1.0
           </p>
           <p>
             <strong>Developer:</strong> Aur Labs

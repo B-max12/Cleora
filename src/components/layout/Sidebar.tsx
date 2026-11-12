@@ -8,7 +8,6 @@ import {
   RotateCcw,
   Settings,
   HelpCircle,
-  HardDrive,
   FolderTree,
   Layers,
 } from 'lucide-react';
@@ -110,12 +109,19 @@ export const Sidebar: React.FC = () => {
     <aside className="w-[244px] h-screen bg-surface border-r border-border flex flex-col shrink-0 select-none">
       {/* Brand Header */}
       <div className="h-16 px-5 border-b border-border flex items-center gap-3">
-        <div className="w-9 h-9 rounded-card bg-accent/15 border border-accent/30 flex items-center justify-center text-accent shrink-0">
-          <HardDrive className="w-5 h-5 stroke-[2.2]" />
-        </div>
-        <div className="truncate">
-          <h1 className="font-bold text-sm tracking-tight text-text">Cleora</h1>
-          <p className="text-[11px] text-text-muted leading-none mt-0.5">
+        <img
+          src="/logo.png"
+          alt="Cleora Logo"
+          className="w-9 h-9 rounded-card object-contain shrink-0"
+        />
+        <div className="min-w-0">
+          <div className="flex items-center gap-1.5">
+            <h1 className="font-bold text-sm tracking-tight text-text">Cleora</h1>
+            <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded-md bg-accent/10 text-accent whitespace-nowrap shrink-0">
+              v0.1.0
+            </span>
+          </div>
+          <p className="text-[11px] text-text-muted leading-none mt-0.5 truncate">
             See what fills your disk
           </p>
         </div>

@@ -25,7 +25,7 @@ export async function apiGetSystemOverview(): Promise<SystemOverview> {
   if (!isTauri) {
     return {
       app_name: 'Cleora',
-      app_version: '0.2.0',
+      app_version: '0.1.0',
       os_name: 'linux',
       detected_os_label: 'Linux',
       detected_package_managers: ['Pacman', 'Flatpak'],
