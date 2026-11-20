@@ -8,12 +8,18 @@
   * {
     border-color: var(--border);
   }
+  html,
   body {
     background-color: var(--bg);
     color: var(--text);
-    font-feature-settings: 'cv02', 'cv03', 'cv04', 'cv11';
+    font-family: 'Inter', 'Segoe UI', 'Roboto', 'Noto Sans', 'Arial', sans-serif;
     user-select: none;
     -webkit-user-select: none;
+  }
+  code,
+  pre,
+  kbd {
+    font-family: 'JetBrains Mono', 'Cascadia Mono', 'Consolas', 'Courier New', monospace;
   }
 }
 

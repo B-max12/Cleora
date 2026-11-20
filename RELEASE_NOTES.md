@@ -50,3 +50,4 @@ Cleora automatically detects your operating system, Linux distribution, and inst
 - `pnpm build` (`tsc && vite build`): Passed
 - `cargo test --workspace`: 30/30 unit tests passed (`cleora-core`, `cleora-db`, `cleora-platform`, `cleora-policy`)
 - `cargo clippy --workspace -- -D warnings`: Passed with 0 warnings
+

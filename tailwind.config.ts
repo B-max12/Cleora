@@ -24,8 +24,8 @@ export default {
         dialog: '14px',
       },
       fontFamily: {
-        sans: ['Inter', 'system-ui', '-apple-system', 'Segoe UI', 'Roboto', 'Noto Sans', 'sans-serif'],
-        mono: ['JetBrains Mono', 'Fira Code', 'monospace'],
+        sans: ["'Inter'", "'Segoe UI'", "'Roboto'", "'Noto Sans'", "'Arial'", 'sans-serif'],
+        mono: ["'JetBrains Mono'", "'Cascadia Mono'", "'Consolas'", "'Courier New'", 'monospace'],
       },
     },
   },
