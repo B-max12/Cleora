@@ -15,6 +15,7 @@ import { DuplicatesPage } from '../pages/Duplicates';
 import { DeveloperPage } from '../pages/Developer';
 import { ApplicationsPage } from '../pages/Applications';
 import { SystemHealthPage } from '../pages/SystemHealth';
+import { ReportsPage } from '../pages/Reports';
 import { ReviewPlanPage } from '../pages/ReviewPlan';
 import { ActionProgressPage } from '../pages/ActionProgress';
 import { RecoveryPage } from '../pages/Recovery';
@@ -55,6 +56,8 @@ export const App: React.FC = () => {
         return <ApplicationsPage />;
       case 'system_health':
         return <SystemHealthPage />;
+      case 'reports':
+        return <ReportsPage />;
       case 'review_plan':
         return <ReviewPlanPage />;
       case 'action_progress':

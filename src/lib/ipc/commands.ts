@@ -3,6 +3,7 @@ import type {
   AllowlistedActionSpec,
   CleanupExecutionSummary,
   CleanupPlan,
+  DevEnvironmentItem,
   DuplicateGroup,
   HistoryData,
   InstalledSoftware,
@@ -640,4 +641,23 @@ export async function apiListOperationJournal(): Promise<JournalEntry[]> {
     return [];
   }
   return await invoke<JournalEntry[]>('list_operation_journal');
+}
+
+export async function apiAnalyzeDeveloperEnvironments(
+  projectRoot?: string
+): Promise<DevEnvironmentItem[]> {
+  if (!isTauri) {
+    return [];
+  }
+  return await invoke<DevEnvironmentItem[]>('analyze_developer_environments', { projectRoot });
+}
+
+export async function apiExportLocalReport(
+  format: 'html' | 'csv',
+  redactPaths: boolean
+): Promise<string> {
+  if (!isTauri) {
+    return format === 'csv' ? 'Section,Name,Location\n' : '<html><body>Cleora Report</body></html>';
+  }
+  return await invoke<string>('export_local_report', { format, redactPaths });
 }

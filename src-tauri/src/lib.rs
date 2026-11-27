@@ -88,7 +88,9 @@ pub fn run() {
             get_history,
             get_storage_intelligence,
             get_system_health,
-            list_operation_journal
+            list_operation_journal,
+            analyze_developer_environments,
+            export_local_report
         ])
         .run(tauri::generate_context!())
         .expect("error while running cleora application");

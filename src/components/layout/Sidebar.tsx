@@ -12,6 +12,8 @@ import {
   Layers,
   Compass,
   Activity,
+  Code2,
+  FileBarChart,
 } from 'lucide-react';
 
 interface NavItem {
@@ -54,6 +56,7 @@ export const Sidebar: React.FC = () => {
     },
     { id: 'explorer', label: 'Storage Map', icon: FolderTree },
     { id: 'duplicates', label: 'Duplicate Files', icon: Copy, badge: duplicates.length },
+    { id: 'developer', label: 'Developer Toolbox', icon: Code2 },
     { id: 'system_health', label: 'System Health', icon: Activity },
   ];
 
@@ -65,6 +68,7 @@ export const Sidebar: React.FC = () => {
       badge: selectedPlanItems.length,
     },
     { id: 'recovery', label: 'Restore and History', icon: RotateCcw },
+    { id: 'reports', label: 'Reports Center', icon: FileBarChart },
     { id: 'settings', label: 'Settings and Schedule', icon: Settings },
     { id: 'help', label: 'Help and Guide', icon: HelpCircle },
   ];

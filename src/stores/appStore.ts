@@ -25,6 +25,7 @@ export type AppView =
   | 'developer'
   | 'applications'
   | 'system_health'
+  | 'reports'
   | 'review_plan'
   | 'action_progress'
   | 'recovery'

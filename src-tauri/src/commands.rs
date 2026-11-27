@@ -1,6 +1,8 @@
 use crate::state::{AppState, ScheduleSettings};
 use cleora_core::catalog::{SpaceHogAdvisor, SystemAuditReport};
+use cleora_core::dev_toolbox::{DevEnvironmentItem, DeveloperToolbox};
 use cleora_core::drive_advisor::{ReservePolicy, SmartDriveAdvisor, SmartDriveReport};
+use cleora_core::reports::ReportExporter;
 use cleora_core::classification::{Classifier, Suggestion};
 use cleora_core::cleanup::{CleanupExecutionSummary, CleanupExecutor};
 use cleora_core::duplicates::{DuplicateDetector, DuplicateGroup};
@@ -625,4 +627,34 @@ pub fn list_operation_journal(
     state: State<'_, AppState>,
 ) -> Result<Vec<cleora_db::JournalEntry>, String> {
     cleora_db::ScanRepository::list_journal_entries(&state.db).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn analyze_developer_environments(
+    project_root: Option<String>,
+) -> Result<Vec<DevEnvironmentItem>, String> {
+    let root_path = project_root.map(PathBuf::from);
+    tokio::task::spawn_blocking(move || DeveloperToolbox::analyze(root_path.as_deref()))
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn export_local_report(
+    format: String,
+    redact_paths: bool,
+) -> Result<String, String> {
+    tokio::task::spawn_blocking(move || {
+        let audit = SpaceHogAdvisor::analyze_system(None);
+        let drives = SmartDriveAdvisor::analyze(None);
+        let health = SystemHealthProvider::collect();
+        let software = SoftwareInventoryProvider::list_software();
+        if format.eq_ignore_ascii_case("csv") {
+            ReportExporter::build_csv(&audit, &drives, &software, redact_paths)
+        } else {
+            ReportExporter::build_html(&audit, &drives, &health, &software, redact_paths)
+        }
+    })
+    .await
+    .map_err(|e| e.to_string())
 }

@@ -386,3 +386,17 @@ export interface JournalEntry {
   created_at: string;
   updated_at: string;
 }
+
+export interface DevEnvironmentItem {
+  id: string;
+  name: string;
+  category: string;
+  version?: string;
+  path: string;
+  size_bytes: number;
+  safety_classification: string;
+  recommendation: string;
+  consequences: string;
+  recovery_option: string;
+  action_id?: string;
+}
