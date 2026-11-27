@@ -104,6 +104,8 @@ impl DriveMover {
             false
         };
 
+        Self::sync_xdg_known_folder(source, target_path);
+
         Ok(MoveResult {
             source_path: source.to_string_lossy().to_string(),
             target_path: target_path.to_string_lossy().to_string(),
@@ -252,6 +254,36 @@ impl DriveMover {
     fn create_dir_symlink(target: &Path, link_path: &Path) -> std::io::Result<()> {
         std::os::windows::fs::symlink_dir(target, link_path)
     }
+
+    pub fn xdg_key_for_folder_name(name: &str) -> Option<&'static str> {
+        match name {
+            "Desktop" => Some("DESKTOP"),
+            "Documents" => Some("DOCUMENTS"),
+            "Downloads" => Some("DOWNLOAD"),
+            "Music" => Some("MUSIC"),
+            "Pictures" => Some("PICTURES"),
+            "Videos" => Some("VIDEOS"),
+            _ => None,
+        }
+    }
+
+    fn sync_xdg_known_folder(source: &Path, target: &Path) {
+        #[cfg(target_os = "linux")]
+        {
+            if let Some(name) = source.file_name().and_then(|n| n.to_str())
+                && let Some(key) = Self::xdg_key_for_folder_name(name)
+                && cleora_platform::ToolRunner::has_command("xdg-user-dirs-update")
+            {
+                let _ = std::process::Command::new("xdg-user-dirs-update")
+                    .args(["--set", key, &target.to_string_lossy()])
+                    .status();
+            }
+        }
+        #[cfg(not(target_os = "linux"))]
+        {
+            let _ = (source, target);
+        }
+    }
 }
 
 #[cfg(test)]
@@ -291,5 +323,12 @@ mod tests {
             fs::read(src_dir.join("tools/adb")).unwrap(),
             b"adb-binary-content"
         );
+    }
+
+    #[test]
+    fn test_xdg_key_for_folder_name() {
+        assert_eq!(DriveMover::xdg_key_for_folder_name("Videos"), Some("VIDEOS"));
+        assert_eq!(DriveMover::xdg_key_for_folder_name("Downloads"), Some("DOWNLOAD"));
+        assert_eq!(DriveMover::xdg_key_for_folder_name("RandomDir"), None);
     }
 }

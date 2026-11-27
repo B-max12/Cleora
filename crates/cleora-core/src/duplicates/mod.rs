@@ -17,6 +17,15 @@ pub struct DuplicateGroup {
     pub primary_copy_to_keep: PathBuf,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SimilarFileGroup {
+    pub normalized_key: String,
+    pub confidence_percent: u8,
+    pub match_reason: String,
+    pub file_paths: Vec<PathBuf>,
+    pub total_bytes: u64,
+}
+
 pub struct DuplicateDetector;
 
 impl DuplicateDetector {
@@ -150,6 +159,72 @@ impl DuplicateDetector {
 
         groups
     }
+
+    /// Detects approximate duplicate/versioned files (e.g. `report.pdf` and `report (1).pdf` or `photo copy.jpg`)
+    /// with explicit confidence scores and explanations, separate from exact BLAKE3 matches.
+    pub fn find_similar_name_candidates(paths: &[PathBuf]) -> Vec<SimilarFileGroup> {
+        let mut buckets: HashMap<String, Vec<(PathBuf, u64)>> = HashMap::new();
+
+        for p in paths {
+            if Self::is_excluded_from_file_duplicates(p) {
+                continue;
+            }
+            let Ok(meta) = p.metadata() else {
+                continue;
+            };
+            if !meta.is_file() || meta.len() < 10_240 {
+                continue;
+            }
+            let ext = p
+                .extension()
+                .map(|e| e.to_string_lossy().to_lowercase())
+                .unwrap_or_default();
+            let stem = p
+                .file_stem()
+                .map(|s| s.to_string_lossy().to_lowercase())
+                .unwrap_or_default();
+            let norm_stem = Self::normalize_stem(&stem);
+            if norm_stem.len() < 3 {
+                continue;
+            }
+            let key = if ext.is_empty() {
+                norm_stem
+            } else {
+                format!("{norm_stem}.{ext}")
+            };
+            buckets.entry(key).or_default().push((p.clone(), meta.len()));
+        }
+
+        let mut out = Vec::new();
+        for (key, entries) in buckets {
+            if entries.len() < 2 {
+                continue;
+            }
+            let total_bytes: u64 = entries.iter().map(|(_, s)| *s).sum();
+            let file_paths: Vec<PathBuf> = entries.into_iter().map(|(p, _)| p).collect();
+            out.push(SimilarFileGroup {
+                normalized_key: key,
+                confidence_percent: 78,
+                match_reason: "Approximate filename and extension match (numbered copy or backup suffix); verify content before removing.".to_string(),
+                file_paths,
+                total_bytes,
+            });
+        }
+
+        out.sort_by_key(|g| std::cmp::Reverse(g.total_bytes));
+        out.truncate(30);
+        out
+    }
+
+    fn normalize_stem(stem: &str) -> String {
+        let mut s = stem.trim().to_string();
+        for suffix in [" - copy", "_copy", " copy", " backup", "_backup", " (1)", " (2)", " (3)"] {
+            if let Some(stripped) = s.strip_suffix(suffix) {
+                s = stripped.trim().to_string();
+            }
+        }
+        s
+    }
 }
 
 #[cfg(test)]
@@ -203,5 +278,19 @@ mod tests {
         );
 
         let _ = std::fs::remove_dir_all(&temp_dir);
+    }
+
+    #[test]
+    fn test_similar_name_candidates_detects_numbered_copies() {
+        let tmp = tempfile::tempdir().unwrap();
+        let f1 = tmp.path().join("invoice.pdf");
+        let f2 = tmp.path().join("invoice (1).pdf");
+        std::fs::write(&f1, vec![1u8; 16_384]).unwrap();
+        std::fs::write(&f2, vec![2u8; 16_384]).unwrap();
+
+        let similar = DuplicateDetector::find_similar_name_candidates(&[f1, f2]);
+        assert_eq!(similar.len(), 1);
+        assert_eq!(similar[0].normalized_key, "invoice.pdf");
+        assert_eq!(similar[0].confidence_percent, 78);
     }
 }

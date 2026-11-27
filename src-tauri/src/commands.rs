@@ -5,7 +5,7 @@ use cleora_core::drive_advisor::{ReservePolicy, SmartDriveAdvisor, SmartDriveRep
 use cleora_core::reports::ReportExporter;
 use cleora_core::classification::{Classifier, Suggestion};
 use cleora_core::cleanup::{CleanupExecutionSummary, CleanupExecutor};
-use cleora_core::duplicates::{DuplicateDetector, DuplicateGroup};
+use cleora_core::duplicates::{DuplicateDetector, DuplicateGroup, SimilarFileGroup};
 use cleora_core::mover::{DriveMover, MoveResult};
 use cleora_core::planning::{CleanupPlan, PlanBuilder, PlanItem};
 use cleora_core::privacy::{PrivacyAuditReport, PrivacyAuditor};
@@ -239,6 +239,21 @@ pub fn list_suggestions(state: State<'_, AppState>) -> Vec<Suggestion> {
 #[tauri::command]
 pub fn list_duplicates(state: State<'_, AppState>) -> Vec<DuplicateGroup> {
     state.latest_duplicates.lock().unwrap().clone()
+}
+
+#[tauri::command]
+pub fn list_similar_duplicates(state: State<'_, AppState>) -> Vec<SimilarFileGroup> {
+    let guard = state.latest_scan.lock().unwrap();
+    let Some(scan) = guard.as_ref() else {
+        return vec![];
+    };
+    let paths: Vec<PathBuf> = scan
+        .entries
+        .iter()
+        .filter(|e| !e.is_dir && !e.is_symlink && !e.is_protected && e.size_bytes >= 10_240)
+        .map(|e| e.path.clone())
+        .collect();
+    DuplicateDetector::find_similar_name_candidates(&paths)
 }
 
 #[tauri::command]

@@ -14,6 +14,7 @@ import type {
   PrivacyAuditReport,
   ScanResult,
   ScheduleSettings,
+  SimilarFileGroup,
   SmartDriveReport,
   StorageIntelligenceReport,
   Suggestion,
@@ -440,6 +441,13 @@ export async function apiListDuplicates(): Promise<DuplicateGroup[]> {
     ];
   }
   return await invoke<DuplicateGroup[]>('list_duplicates');
+}
+
+export async function apiListSimilarDuplicates(): Promise<SimilarFileGroup[]> {
+  if (!isTauri) {
+    return [];
+  }
+  return await invoke<SimilarFileGroup[]>('list_similar_duplicates');
 }
 
 export async function apiPreviewCleanupPlan(items: PlanItem[]): Promise<CleanupPlan> {

@@ -1,8 +1,12 @@
 import React, { useEffect, useState } from 'react';
 import { useAppStore } from '../stores/appStore';
-import { formatBytes } from '../lib/format/bytes';
-import { apiRevealPath, apiListDuplicates } from '../lib/ipc/commands';
-import type { PlanItem } from '../lib/ipc/types';
+import { formatBytes, cleanDisplayText } from '../lib/format/bytes';
+import {
+  apiRevealPath,
+  apiListDuplicates,
+  apiListSimilarDuplicates,
+} from '../lib/ipc/commands';
+import type { PlanItem, SimilarFileGroup } from '../lib/ipc/types';
 import {
   Copy,
   CheckSquare,
@@ -24,11 +28,13 @@ export const DuplicatesPage: React.FC = () => {
   } = useAppStore();
 
   const [visibleLimit, setVisibleLimit] = useState(30);
+  const [similarGroups, setSimilarGroups] = useState<SimilarFileGroup[]>([]);
 
   useEffect(() => {
     if (duplicates.length === 0) {
       apiListDuplicates().then(setDuplicates).catch(() => {});
     }
+    apiListSimilarDuplicates().then(setSimilarGroups).catch(() => {});
   }, []);
 
   const totalWastedBytes = duplicates.reduce(
@@ -225,6 +231,49 @@ export const DuplicatesPage: React.FC = () => {
             Load More Duplicate Sets ({duplicates.length - visibleLimit} remaining)
           </button>
         </div>
+      )}
+
+      {similarGroups.length > 0 && (
+        <section className="space-y-4 pt-4 border-t border-border">
+          <div>
+            <h2 className="text-base font-bold text-text">
+              Approximate Similar Files ({similarGroups.length})
+            </h2>
+            <p className="text-xs text-text-muted mt-0.5">
+              These are filename and version matches, not cryptographic BLAKE3 matches. Always inspect before removing.
+            </p>
+          </div>
+          <div className="space-y-3">
+            {similarGroups.slice(0, 15).map((sg) => (
+              <div
+                key={sg.normalized_key}
+                className="p-4 rounded-card bg-surface border border-border space-y-2 text-xs"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-bold text-text">{sg.normalized_key}</span>
+                  <span className="px-2 py-0.5 rounded-md bg-warning/10 border border-warning/30 text-warning text-[11px] font-semibold whitespace-nowrap shrink-0">
+                    Approximate Match ({sg.confidence_percent}% confidence)
+                  </span>
+                </div>
+                <p className="text-text-muted">{cleanDisplayText(sg.match_reason)}</p>
+                <div className="space-y-1 font-mono text-[11px] text-text-muted">
+                  {sg.file_paths.map((fp) => (
+                    <div key={fp} className="flex items-center justify-between gap-2">
+                      <span className="truncate">{fp}</span>
+                      <button
+                        type="button"
+                        onClick={() => apiRevealPath(fp)}
+                        className="text-accent hover:underline shrink-0 cursor-pointer"
+                      >
+                        Reveal
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
       )}
     </div>
   );

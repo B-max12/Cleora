@@ -242,6 +242,14 @@ export interface DuplicateGroup {
   primary_copy_to_keep: string;
 }
 
+export interface SimilarFileGroup {
+  normalized_key: string;
+  confidence_percent: number;
+  match_reason: string;
+  file_paths: string[];
+  total_bytes: number;
+}
+
 export interface PlanItem {
   candidate_id: string;
   path: string;

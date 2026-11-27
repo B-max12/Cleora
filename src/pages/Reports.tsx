@@ -1,11 +1,28 @@
 import React, { useState } from 'react';
 import { apiExportLocalReport } from '../lib/ipc/commands';
-import { FileSpreadsheet, FileCode, Download, Shield, Loader2 } from 'lucide-react';
+import { FileSpreadsheet, FileCode, Printer, Download, Shield, Loader2 } from 'lucide-react';
 
 export const ReportsPage: React.FC = () => {
   const [redactPaths, setRedactPaths] = useState(true);
-  const [loadingFmt, setLoadingFmt] = useState<'html' | 'csv' | null>(null);
+  const [loadingFmt, setLoadingFmt] = useState<'html' | 'csv' | 'pdf' | null>(null);
   const [preview, setPreview] = useState<{ format: 'html' | 'csv'; content: string } | null>(null);
+
+  const handlePrintPdf = async () => {
+    setLoadingFmt('pdf');
+    try {
+      const html = await apiExportLocalReport('html', redactPaths);
+      setPreview({ format: 'html', content: html });
+      const win = window.open('', '_blank', 'width=960,height=720');
+      if (win) {
+        win.document.write(html);
+        win.document.close();
+        win.focus();
+        setTimeout(() => win.print(), 250);
+      }
+    } finally {
+      setLoadingFmt(null);
+    }
+  };
 
   const handleGenerate = async (format: 'html' | 'csv') => {
     setLoadingFmt(format);
@@ -76,6 +93,20 @@ export const ReportsPage: React.FC = () => {
               <FileSpreadsheet className="w-4 h-4 text-accent" />
             )}
             <span>Export CSV Report</span>
+          </button>
+
+          <button
+            type="button"
+            disabled={loadingFmt !== null}
+            onClick={handlePrintPdf}
+            className="flex items-center gap-2 px-4 py-2 rounded-card bg-surface-raised border border-border hover:border-accent text-text text-xs font-semibold cursor-pointer"
+          >
+            {loadingFmt === 'pdf' ? (
+              <Loader2 className="w-4 h-4 animate-spin" />
+            ) : (
+              <Printer className="w-4 h-4 text-accent" />
+            )}
+            <span>Print or Save PDF</span>
           </button>
         </div>
       </div>

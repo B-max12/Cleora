@@ -72,6 +72,7 @@ pub fn run() {
             cancel_scan,
             list_suggestions,
             list_duplicates,
+            list_similar_duplicates,
             preview_cleanup_plan,
             execute_cleanup_plan,
             run_tool_action,
