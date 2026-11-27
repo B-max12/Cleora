@@ -1,7 +1,8 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { useAppStore } from '../stores/appStore';
-import { formatBytes } from '../lib/format/bytes';
-import { apiRevealPath } from '../lib/ipc/commands';
+import { formatBytes, cleanDisplayText } from '../lib/format/bytes';
+import { apiRevealPath, apiGetStorageIntelligence } from '../lib/ipc/commands';
+import type { StorageIntelligenceReport } from '../lib/ipc/types';
 import { Treemap } from '../components/charts/Treemap';
 import {
   Folder,
@@ -13,15 +14,36 @@ import {
   LayoutGrid,
   List,
   FolderSearch,
+  BarChart3,
+  Loader2,
 } from 'lucide-react';
 
 export const ExplorerPage: React.FC = () => {
-  const { scanResult, togglePlanItem, selectedPlanItems, suggestions, setActiveView } =
-    useAppStore();
+  const {
+    scanResult,
+    togglePlanItem,
+    selectedPlanItems,
+    suggestions,
+    setActiveView,
+    selectedScanPath,
+    homeDir,
+  } = useAppStore();
   const [filter, setFilter] = useState('');
-  const [viewMode, setViewMode] = useState<'table' | 'treemap'>('table');
+  const [viewMode, setViewMode] = useState<'table' | 'treemap' | 'intel'>('table');
   const [kindFilter, setKindFilter] = useState<'all' | 'dirs' | 'files'>('all');
   const [visibleLimit, setVisibleLimit] = useState(100);
+  const [intelReport, setIntelReport] = useState<StorageIntelligenceReport | null>(null);
+  const [intelLoading, setIntelLoading] = useState(false);
+
+  useEffect(() => {
+    if (viewMode !== 'intel') return;
+    const target = selectedScanPath || homeDir;
+    if (!target) return;
+    setIntelLoading(true);
+    apiGetStorageIntelligence(target)
+      .then(setIntelReport)
+      .finally(() => setIntelLoading(false));
+  }, [viewMode, selectedScanPath, homeDir]);
 
   const sortedAndFilteredEntries = useMemo(() => {
     if (!scanResult) return [];
@@ -93,11 +115,76 @@ export const ExplorerPage: React.FC = () => {
               <LayoutGrid className="w-3.5 h-3.5" />
               <span>Visual Treemap</span>
             </button>
+            <button
+              type="button"
+              onClick={() => setViewMode('intel')}
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded font-medium transition-colors cursor-pointer ${
+                viewMode === 'intel'
+                  ? 'bg-accent text-accent-contrast shadow-sm'
+                  : 'text-text-muted hover:text-text'
+              }`}
+            >
+              <BarChart3 className="w-3.5 h-3.5" />
+              <span>Storage Intelligence</span>
+            </button>
           </div>
         </div>
       </div>
 
-      {viewMode === 'treemap' ? (
+      {viewMode === 'intel' ? (
+        <div className="space-y-6">
+          {intelLoading ? (
+            <div className="p-10 rounded-card bg-surface border border-border flex items-center justify-center gap-2 text-xs text-text-muted">
+              <Loader2 className="w-4 h-4 animate-spin text-accent" />
+              <span>Analyzing file types, age distribution, and empty folders...</span>
+            </div>
+          ) : intelReport ? (
+            <div className="space-y-6">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div className="p-5 rounded-card bg-surface border border-border space-y-3">
+                  <h3 className="text-sm font-bold text-text">File Type Breakdown</h3>
+                  <div className="space-y-2 text-xs">
+                    {intelReport.file_types.map((ft) => (
+                      <div key={ft.category} className="flex items-center justify-between">
+                        <span className="text-text">{cleanDisplayText(ft.category)}</span>
+                        <span className="text-text-muted">
+                          {ft.file_count.toLocaleString()} files · {formatBytes(ft.total_bytes)}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+                <div className="p-5 rounded-card bg-surface border border-border space-y-3">
+                  <h3 className="text-sm font-bold text-text">File Age Distribution</h3>
+                  <div className="space-y-2 text-xs">
+                    {intelReport.file_ages.map((fa) => (
+                      <div key={fa.label} className="flex items-center justify-between">
+                        <span className="text-text">{cleanDisplayText(fa.label)}</span>
+                        <span className="text-text-muted">
+                          {fa.file_count.toLocaleString()} files · {formatBytes(fa.total_bytes)}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </div>
+
+              {intelReport.empty_folders.length > 0 && (
+                <div className="p-5 rounded-card bg-surface border border-border space-y-2">
+                  <h3 className="text-sm font-bold text-text">
+                    Empty Folders Found ({intelReport.empty_folders.length})
+                  </h3>
+                  <div className="max-h-48 overflow-y-auto space-y-1 font-mono text-[11px] text-text-muted">
+                    {intelReport.empty_folders.map((ef) => (
+                      <div key={ef}>{ef}</div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          ) : null}
+        </div>
+      ) : viewMode === 'treemap' ? (
         <div className="space-y-4">
           <Treemap
             entries={scanResult.entries}

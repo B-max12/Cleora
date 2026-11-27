@@ -1,16 +1,16 @@
 # Cleora AI Development Progress
 
-## Completed in This Session
-1. **Phase 0 — Repository Audit & Documentation:** Audited all crates, frontend pages, and SQLite schema; created 8 `docs/*.md` files.
-2. **Phase 1 — Safety Foundation & SQLite Operation Journal:** Hardened `ProtectedPathEngine` (path traversal, Windows pagefile/hiberfil/registry/boot protection) and added `operation_journal` + `user_preferences` SQLite tables.
-3. **Phase 2 — Storage Intelligence:** Implemented `StorageIntelligence` (`crates/cleora-core/src/storage_intel.rs`) with file-type categorization, file-age buckets, largest files, and empty folder discovery.
+## Completed Milestones
+1. **Phase 0 — Repository Audit & Documentation:** Audited all 5 Rust crates, `src-tauri`, SQLite schema, and React pages; created `docs/ARCHITECTURE.md`, `docs/FEATURE_STATUS.md`, `docs/DEVELOPMENT_ROADMAP.md`, `docs/SECURITY.md`, `docs/SAFETY.md`, `docs/PLATFORM_SUPPORT.md`, `docs/TESTING.md`, and `docs/AI_PROGRESS.md`.
+2. **Phase 1 — Safety Foundation & SQLite Operation Journal:** Hardened `ProtectedPathEngine` (path traversal, Windows pagefile/hiberfil/registry/boot protection), added `operation_journal` and `user_preferences` tables, and wired `Relocation Journal` into `Recovery.tsx`.
+3. **Phase 2 — Storage Intelligence:** Implemented `StorageIntelligence` (`storage_intel.rs`) and wired the `Storage Intelligence` tab (File Types, File Ages, Empty Folders) into `Explorer.tsx`.
 4. **Phase 3 — Real Cross-Platform Drive Discovery & Smart Drive Advisor:** Replaced Windows/macOS volume placeholders with real native discovery (`volumes.rs`) and built `SmartDriveAdvisor` (`drive_advisor.rs` + `DriveAdvisor.tsx`).
-5. **Phase 7 — Developer Toolbox:** Implemented `DeveloperToolbox` (`crates/cleora-core/src/dev_toolbox.rs`) covering Android, Rust, Node.js, Flutter/Dart, Python (`pip`/`uv`/`conda`), Java (`Gradle`/`Maven`), Docker, and read-only Git inspection, integrated into `Developer.tsx`.
-6. **Phase 8 — Read-Only System Health:** Built `SystemHealthProvider` (`crates/cleora-platform/src/health.rs`) and `SystemHealth.tsx`.
-7. **Phase 9 — Reports Center:** Built `ReportExporter` (`crates/cleora-core/src/reports.rs`) for local HTML and CSV reports with optional `[HOME]` path redaction and `Reports.tsx`.
+5. **Phase 7 — Developer Toolbox:** Implemented `DeveloperToolbox` (`dev_toolbox.rs`) with lazy version probing for Android, Rust, Node.js, Flutter/Dart, Python, Java/Maven, Docker, and protected Git inspection, integrated into `Developer.tsx`.
+6. **Phase 8 — Read-Only System Health & Privacy Center:** Built `SystemHealthProvider` (`health.rs` + `SystemHealth.tsx`) and `PrivacyAuditor` (`privacy.rs` + `Privacy.tsx`).
+7. **Phase 9 — Reports Center:** Built `ReportExporter` (`reports.rs` + `Reports.tsx`) for local HTML and CSV reports with optional `[HOME]` path redaction.
+8. **Phase 10 — Cross-Platform CI/CD:** Added `.github/workflows/ci.yml` matrix for Linux, Windows, and macOS (`pnpm build`, `cargo test --workspace`, `cargo clippy`).
 
-## Next Incomplete Milestones
-- **Phase 4 — Native Known Folder / XDG Relocation:** Add native Windows Known Folder / Linux `xdg-user-dirs-update` support to `DriveMover`, and display `apiListOperationJournal` in `Recovery.tsx`.
-- **Phase 5 — Duplicate Manager Similarity:** Optional perceptual image similarity with confidence explanations.
-- **Phase 8 — Privacy Center:** Browser privacy analysis and SSD/wear-leveling secure-deletion guidance.
-- **Phase 10 — Release CI/CD:** GitHub Actions matrix workflow for Windows, Linux, and macOS builds and tests.
+## Remaining Future Enhancements
+- **Phase 4:** Native Windows `SHSetKnownFolderPath` / Linux `xdg-user-dirs-update` configuration updates during Known Folder relocation.
+- **Phase 5:** Optional perceptual image/audio similarity matching alongside exact BLAKE3 duplicates.
+- **Phase 9:** PDF report rendering and background scheduler daemon triggers.

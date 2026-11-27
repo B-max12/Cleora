@@ -5,8 +5,9 @@ import {
   apiRestoreItem,
   apiRevealPath,
   apiGetHistory,
+  apiListOperationJournal,
 } from '../lib/ipc/commands';
-import type { HistoryData } from '../lib/ipc/types';
+import type { HistoryData, JournalEntry } from '../lib/ipc/types';
 import {
   RotateCcw,
   ShieldCheck,
@@ -24,7 +25,7 @@ import {
 export const RecoveryPage: React.FC = () => {
   const { activeView, executionSummary, setActiveView } = useAppStore();
 
-  const [tab, setTab] = useState<'restore' | 'history'>(
+  const [tab, setTab] = useState<'restore' | 'history' | 'journal'>(
     activeView === 'history' ? 'history' : 'restore'
   );
 
@@ -35,13 +36,15 @@ export const RecoveryPage: React.FC = () => {
   const [restoredItems, setRestoredItems] = useState<string[]>([]);
   const [message, setMessage] = useState<string | null>(null);
   const [history, setHistory] = useState<HistoryData>({ sessions: [], operations: [] });
+  const [journal, setJournal] = useState<JournalEntry[]>([]);
   const [loading, setLoading] = useState(false);
 
   const loadHistory = async () => {
     setLoading(true);
     try {
-      const h = await apiGetHistory();
+      const [h, j] = await Promise.all([apiGetHistory(), apiListOperationJournal()]);
       setHistory(h);
+      setJournal(j);
     } finally {
       setLoading(false);
     }
@@ -137,6 +140,19 @@ export const RecoveryPage: React.FC = () => {
         >
           <History className="w-3.5 h-3.5" />
           <span>Cleanup History ({history.operations.length})</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setTab('journal')}
+          className={`flex items-center gap-2 px-4 py-2 rounded-input text-xs font-semibold transition-colors cursor-pointer ${
+            tab === 'journal'
+              ? 'bg-accent text-accent-contrast shadow-sm'
+              : 'bg-surface border border-border text-text hover:bg-surface-raised'
+          }`}
+        >
+          <Layers className="w-3.5 h-3.5" />
+          <span>Relocation Journal ({journal.length})</span>
         </button>
       </div>
 
@@ -318,6 +334,43 @@ export const RecoveryPage: React.FC = () => {
               </div>
             )}
           </div>
+        </div>
+      )}
+
+      {tab === 'journal' && (
+        <div className="space-y-3">
+          {journal.length === 0 ? (
+            <div className="p-8 rounded-card border border-border bg-surface text-center text-xs text-text-muted">
+              No folder relocation transactions recorded yet.
+            </div>
+          ) : (
+            <div className="rounded-card border border-border bg-surface divide-y divide-border/60">
+              {journal.map((entry) => (
+                <div key={entry.id} className="p-4 flex flex-wrap items-center justify-between gap-3 text-xs">
+                  <div className="space-y-1 min-w-0">
+                    <div className="font-semibold text-text">
+                      {cleanDisplayText(entry.operation_type)} ({cleanDisplayText(entry.status)})
+                    </div>
+                    <div className="font-mono text-[11px] text-text-muted break-all">
+                      {entry.source_path}
+                      {entry.destination_path ? ` -> ${entry.destination_path}` : ''}
+                    </div>
+                    {entry.recovery_note && (
+                      <div className="text-text-muted">{cleanDisplayText(entry.recovery_note)}</div>
+                    )}
+                  </div>
+                  <div className="text-right shrink-0">
+                    <div className="font-semibold text-success">
+                      {formatBytes(entry.bytes_verified)} verified
+                    </div>
+                    <div className="text-[10px] text-text-muted font-mono">
+                      {new Date(entry.updated_at).toLocaleString()}
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       )}
     </div>
