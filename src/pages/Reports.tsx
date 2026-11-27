@@ -12,12 +12,27 @@ export const ReportsPage: React.FC = () => {
     try {
       const html = await apiExportLocalReport('html', redactPaths);
       setPreview({ format: 'html', content: html });
-      const win = window.open('', '_blank', 'width=960,height=720');
-      if (win) {
-        win.document.write(html);
-        win.document.close();
-        win.focus();
-        setTimeout(() => win.print(), 250);
+      // Use hidden iframe so Tauri WebView never blocks window.open popups
+      const iframe = document.createElement('iframe');
+      iframe.style.position = 'fixed';
+      iframe.style.right = '0';
+      iframe.style.bottom = '0';
+      iframe.style.width = '0';
+      iframe.style.height = '0';
+      iframe.style.border = '0';
+      document.body.appendChild(iframe);
+      const doc = iframe.contentWindow?.document;
+      if (doc && iframe.contentWindow) {
+        doc.open();
+        doc.write(html);
+        doc.close();
+        iframe.contentWindow.focus();
+        setTimeout(() => {
+          iframe.contentWindow?.print();
+          setTimeout(() => iframe.remove(), 1000);
+        }, 250);
+      } else {
+        iframe.remove();
       }
     } finally {
       setLoadingFmt(null);

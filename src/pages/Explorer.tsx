@@ -84,22 +84,32 @@ export const ExplorerPage: React.FC = () => {
       .sort((a, b) => b.size_bytes - a.size_bytes);
   }, [scanResult, filter, kindFilter]);
 
-  if (!scanResult || scanResult.entries.length === 0) {
+  if ((!scanResult || scanResult.entries.length === 0) && viewMode !== 'intel') {
     return (
-      <div className="p-12 text-center text-text-muted space-y-3 select-none">
+      <div className="p-12 text-center text-text-muted space-y-4 select-none">
         <Folder className="w-12 h-12 mx-auto stroke-1 text-accent" />
         <h3 className="text-sm font-semibold text-text">No folder scan loaded yet</h3>
         <p className="text-xs max-w-md mx-auto">
-          Run a folder scan on your Home or Projects directory to explore interactive folder sizes and visual treemap blocks.
+          Run a folder scan on your Home or Projects directory to explore interactive folder sizes and visual treemap blocks, or open Storage Intelligence directly.
         </p>
-        <button
-          type="button"
-          onClick={() => setActiveView('analyze')}
-          className="inline-flex items-center gap-1.5 px-4 py-2 rounded-input bg-accent text-accent-contrast text-xs font-semibold cursor-pointer"
-        >
-          <FolderSearch className="w-3.5 h-3.5" />
-          <span>Scan a Folder</span>
-        </button>
+        <div className="flex flex-wrap items-center justify-center gap-3">
+          <button
+            type="button"
+            onClick={() => setActiveView('analyze')}
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-input bg-accent text-accent-contrast text-xs font-semibold cursor-pointer"
+          >
+            <FolderSearch className="w-3.5 h-3.5" />
+            <span>Scan a Folder</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setViewMode('intel')}
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-input bg-surface border border-border hover:bg-surface-raised text-text text-xs font-semibold cursor-pointer"
+          >
+            <BarChart3 className="w-3.5 h-3.5 text-accent" />
+            <span>Open Storage Intelligence</span>
+          </button>
+        </div>
       </div>
     );
   }
@@ -284,7 +294,7 @@ export const ExplorerPage: React.FC = () => {
             </div>
           ) : null}
         </div>
-      ) : viewMode === 'treemap' ? (
+      ) : viewMode === 'treemap' && scanResult ? (
         <div className="space-y-4">
           <Treemap
             entries={scanResult.entries}
@@ -292,7 +302,7 @@ export const ExplorerPage: React.FC = () => {
             onSelectPath={(p) => setFilter(p)}
           />
         </div>
-      ) : (
+      ) : scanResult ? (
         <div className="space-y-4">
           {/* Filter Bar */}
           <div className="flex flex-wrap items-center gap-3">
@@ -419,7 +429,7 @@ export const ExplorerPage: React.FC = () => {
             </div>
           )}
         </div>
-      )}
+      ) : null}
     </div>
   );
 };
