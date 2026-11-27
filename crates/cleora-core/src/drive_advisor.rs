@@ -392,7 +392,7 @@ impl SmartDriveAdvisor {
         volumes: &[VolumeInfo],
         system_mount: &str,
     ) -> Vec<KnownUserFolder> {
-        let mut xdg_overrides = HashMap::new();
+        let mut xdg_overrides: HashMap<String, PathBuf> = HashMap::new();
         #[cfg(target_os = "linux")]
         {
             let user_dirs_file = home.join(".config/user-dirs.dirs");

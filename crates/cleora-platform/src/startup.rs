@@ -1,6 +1,9 @@
+#[cfg_attr(not(target_os = "linux"), allow(unused_imports))]
 use crate::runner::ToolRunner;
 use serde::{Deserialize, Serialize};
+#[cfg_attr(not(target_os = "linux"), allow(unused_imports))]
 use std::fs;
+#[cfg_attr(not(target_os = "linux"), allow(unused_imports))]
 use std::path::PathBuf;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
