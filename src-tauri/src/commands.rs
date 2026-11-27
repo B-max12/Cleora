@@ -8,9 +8,10 @@ use cleora_core::mover::{DriveMover, MoveResult};
 use cleora_core::planning::{CleanupPlan, PlanBuilder, PlanItem};
 use cleora_core::recovery::RecoveryManager;
 use cleora_core::scan::{ScanProgress, ScanResult, Scanner};
+use cleora_core::storage_intel::{StorageIntelligence, StorageIntelligenceReport};
 use cleora_platform::{
-    AllowlistedActionSpec, InstalledSoftware, SoftwareInventoryProvider, ToolExecutionResult,
-    ToolRunner, VolumeInfo, VolumeProvider,
+    AllowlistedActionSpec, InstalledSoftware, SoftwareInventoryProvider, SystemHealthProvider,
+    SystemHealthReport, ToolExecutionResult, ToolRunner, VolumeInfo, VolumeProvider,
 };
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
@@ -337,9 +338,44 @@ pub async fn move_folder_to_drive(
 ) -> Result<MoveResult, String> {
     let src = PathBuf::from(&source_path);
     let dst = PathBuf::from(&target_path);
+    let journal_id = uuid::Uuid::new_v4().to_string();
+    let now = chrono::Utc::now().to_rfc3339();
+    let _ = cleora_db::ScanRepository::record_journal_entry(
+        &state.db,
+        &cleora_db::JournalEntry {
+            id: journal_id.clone(),
+            operation_type: "relocate_folder".into(),
+            status: "started".into(),
+            source_path: source_path.clone(),
+            destination_path: Some(target_path.clone()),
+            bytes_expected: 0,
+            bytes_verified: 0,
+            recovery_note: Some("Copy and verification in progress".into()),
+            created_at: now.clone(),
+            updated_at: now,
+        },
+    );
+
     let res = tokio::task::spawn_blocking(move || DriveMover::move_and_symlink(&src, &dst))
         .await
         .map_err(|e| e.to_string())??;
+
+    let done_at = chrono::Utc::now().to_rfc3339();
+    let _ = cleora_db::ScanRepository::record_journal_entry(
+        &state.db,
+        &cleora_db::JournalEntry {
+            id: journal_id,
+            operation_type: "relocate_folder".into(),
+            status: "completed".into(),
+            source_path: source_path.clone(),
+            destination_path: Some(target_path.clone()),
+            bytes_expected: res.bytes_moved as i64,
+            bytes_verified: res.bytes_moved as i64,
+            recovery_note: Some("Verified copy and symlink committed; undo available".into()),
+            created_at: done_at.clone(),
+            updated_at: done_at,
+        },
+    );
 
     let op_id = uuid::Uuid::new_v4().to_string();
     let op_record = cleora_db::CleanupOperationRecord {
@@ -567,4 +603,26 @@ pub async fn pick_directory(app: AppHandle) -> Result<Option<String>, String> {
 #[tauri::command]
 pub fn reveal_path(path: String) -> Result<(), String> {
     cleora_platform::reveal_in_file_manager(&path)
+}
+
+#[tauri::command]
+pub async fn get_storage_intelligence(path: String) -> Result<StorageIntelligenceReport, String> {
+    let target = PathBuf::from(path);
+    tokio::task::spawn_blocking(move || StorageIntelligence::analyze(&target, 100_000))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub async fn get_system_health() -> Result<SystemHealthReport, String> {
+    tokio::task::spawn_blocking(SystemHealthProvider::collect)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn list_operation_journal(
+    state: State<'_, AppState>,
+) -> Result<Vec<cleora_db::JournalEntry>, String> {
+    cleora_db::ScanRepository::list_journal_entries(&state.db).map_err(|e| e.to_string())
 }

@@ -327,3 +327,62 @@ export interface HistoryData {
   sessions: ScanSessionRecord[];
   operations: CleanupOperationRecord[];
 }
+
+export interface FileTypeBucket {
+  category: string;
+  file_count: number;
+  total_bytes: number;
+}
+
+export interface FileAgeBucket {
+  label: string;
+  file_count: number;
+  total_bytes: number;
+}
+
+export interface LargeFileEntry {
+  path: string;
+  name: string;
+  extension: string;
+  size_bytes: number;
+  days_since_modified: number;
+}
+
+export interface StorageIntelligenceReport {
+  root_path: string;
+  total_files: number;
+  total_bytes: number;
+  file_types: FileTypeBucket[];
+  file_ages: FileAgeBucket[];
+  largest_files: LargeFileEntry[];
+  empty_folders: string[];
+}
+
+export interface SystemHealthReport {
+  os_label: string;
+  architecture: string;
+  hostname: string;
+  cpu_model: string;
+  cpu_cores: number;
+  memory_total_bytes: number;
+  memory_available_bytes: number;
+  memory_used_bytes: number;
+  uptime_seconds: number;
+  battery_status: string;
+  battery_percent?: number;
+  thermal_status: string;
+  smart_support_note: string;
+}
+
+export interface JournalEntry {
+  id: string;
+  operation_type: string;
+  status: string;
+  source_path: string;
+  destination_path?: string;
+  bytes_expected: number;
+  bytes_verified: number;
+  recovery_note?: string;
+  created_at: string;
+  updated_at: string;
+}

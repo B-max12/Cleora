@@ -6,14 +6,17 @@ import type {
   DuplicateGroup,
   HistoryData,
   InstalledSoftware,
+  JournalEntry,
   LowDiskAlert,
   MoveResult,
   PlanItem,
   ScanResult,
   ScheduleSettings,
   SmartDriveReport,
+  StorageIntelligenceReport,
   Suggestion,
   SystemAuditReport,
+  SystemHealthReport,
   SystemOverview,
   ToolExecutionResult,
   VolumeInfo,
@@ -593,4 +596,48 @@ export async function apiGetHistory(): Promise<HistoryData> {
     };
   }
   return await invoke<HistoryData>('get_history');
+}
+
+export async function apiGetStorageIntelligence(
+  path: string
+): Promise<StorageIntelligenceReport> {
+  if (!isTauri) {
+    return {
+      root_path: path,
+      total_files: 0,
+      total_bytes: 0,
+      file_types: [],
+      file_ages: [],
+      largest_files: [],
+      empty_folders: [],
+    };
+  }
+  return await invoke<StorageIntelligenceReport>('get_storage_intelligence', { path });
+}
+
+export async function apiGetSystemHealth(): Promise<SystemHealthReport> {
+  if (!isTauri) {
+    return {
+      os_label: 'Linux',
+      architecture: 'x86_64',
+      hostname: 'localhost',
+      cpu_model: 'Browser Preview Mode',
+      cpu_cores: 4,
+      memory_total_bytes: 16_000_000_000,
+      memory_available_bytes: 8_000_000_000,
+      memory_used_bytes: 8_000_000_000,
+      uptime_seconds: 3600,
+      battery_status: 'Unsupported',
+      thermal_status: 'Unsupported',
+      smart_support_note: 'Available in desktop app.',
+    };
+  }
+  return await invoke<SystemHealthReport>('get_system_health');
+}
+
+export async function apiListOperationJournal(): Promise<JournalEntry[]> {
+  if (!isTauri) {
+    return [];
+  }
+  return await invoke<JournalEntry[]>('list_operation_journal');
 }

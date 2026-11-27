@@ -11,6 +11,7 @@ import {
   FolderTree,
   Layers,
   Compass,
+  Activity,
 } from 'lucide-react';
 
 interface NavItem {
@@ -53,6 +54,7 @@ export const Sidebar: React.FC = () => {
     },
     { id: 'explorer', label: 'Storage Map', icon: FolderTree },
     { id: 'duplicates', label: 'Duplicate Files', icon: Copy, badge: duplicates.length },
+    { id: 'system_health', label: 'System Health', icon: Activity },
   ];
 
   const utilityItems: NavItem[] = [

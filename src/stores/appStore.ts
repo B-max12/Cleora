@@ -24,6 +24,7 @@ export type AppView =
   | 'duplicates'
   | 'developer'
   | 'applications'
+  | 'system_health'
   | 'review_plan'
   | 'action_progress'
   | 'recovery'

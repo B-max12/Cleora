@@ -8,6 +8,7 @@ pub mod mover;
 pub mod planning;
 pub mod recovery;
 pub mod scan;
+pub mod storage_intel;
 
 pub use errors::CoreError;
 

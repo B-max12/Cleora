@@ -1,8 +1,11 @@
+pub mod health;
 pub mod inventory;
 pub mod reveal;
 pub mod runner;
 pub mod trash;
 pub mod volumes;
+
+pub use health::{SystemHealthProvider, SystemHealthReport};
 
 pub use inventory::{InstalledSoftware, SoftwareDataPath, SoftwareInventoryProvider};
 pub use reveal::reveal_in_file_manager;

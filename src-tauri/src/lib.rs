@@ -85,7 +85,10 @@ pub fn run() {
             open_uninstaller,
             pick_directory,
             reveal_path,
-            get_history
+            get_history,
+            get_storage_intelligence,
+            get_system_health,
+            list_operation_journal
         ])
         .run(tauri::generate_context!())
         .expect("error while running cleora application");

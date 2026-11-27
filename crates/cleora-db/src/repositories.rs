@@ -157,5 +157,77 @@ impl ScanRepository {
             _ => rusqlite::Error::QueryReturnedNoRows,
         })
     }
+
+    pub fn record_journal_entry(db: &Database, entry: &JournalEntry) -> rusqlite::Result<()> {
+        db.with_conn(|conn| {
+            conn.execute(
+                "INSERT OR REPLACE INTO operation_journal (id, operation_type, status, source_path, destination_path, bytes_expected, bytes_verified, recovery_note, created_at, updated_at)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
+                params![
+                    entry.id,
+                    entry.operation_type,
+                    entry.status,
+                    entry.source_path,
+                    entry.destination_path,
+                    entry.bytes_expected,
+                    entry.bytes_verified,
+                    entry.recovery_note,
+                    entry.created_at,
+                    entry.updated_at,
+                ],
+            )?;
+            Ok(())
+        })
+        .map_err(|e| match e {
+            crate::db::DbError::Sqlite(err) => err,
+            _ => rusqlite::Error::QueryReturnedNoRows,
+        })
+    }
+
+    pub fn list_journal_entries(db: &Database) -> rusqlite::Result<Vec<JournalEntry>> {
+        db.with_conn(|conn| {
+            let mut stmt = conn.prepare(
+                "SELECT id, operation_type, status, source_path, destination_path, bytes_expected, bytes_verified, recovery_note, created_at, updated_at
+                 FROM operation_journal ORDER BY created_at DESC LIMIT 50",
+            )?;
+            let rows = stmt.query_map([], |row| {
+                Ok(JournalEntry {
+                    id: row.get(0)?,
+                    operation_type: row.get(1)?,
+                    status: row.get(2)?,
+                    source_path: row.get(3)?,
+                    destination_path: row.get(4)?,
+                    bytes_expected: row.get(5)?,
+                    bytes_verified: row.get(6)?,
+                    recovery_note: row.get(7)?,
+                    created_at: row.get(8)?,
+                    updated_at: row.get(9)?,
+                })
+            })?;
+            let mut out = Vec::new();
+            for r in rows {
+                out.push(r?);
+            }
+            Ok(out)
+        })
+        .map_err(|e| match e {
+            crate::db::DbError::Sqlite(err) => err,
+            _ => rusqlite::Error::QueryReturnedNoRows,
+        })
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct JournalEntry {
+    pub id: String,
+    pub operation_type: String,
+    pub status: String,
+    pub source_path: String,
+    pub destination_path: Option<String>,
+    pub bytes_expected: i64,
+    pub bytes_verified: i64,
+    pub recovery_note: Option<String>,
+    pub created_at: String,
+    pub updated_at: String,
 }
 

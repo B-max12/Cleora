@@ -2,18 +2,23 @@
 
 ## Completed in This Session
 1. **Phase 0 — Repository Audit & Documentation:**
-   - Audited all 5 Rust crates, `src-tauri`, SQLite schema, and React pages.
-   - Created `docs/ARCHITECTURE.md`, `docs/FEATURE_STATUS.md`, `docs/DEVELOPMENT_ROADMAP.md`, `docs/SECURITY.md`, `docs/SAFETY.md`, `docs/PLATFORM_SUPPORT.md`, `docs/TESTING.md`, and `docs/AI_PROGRESS.md`.
-2. **Phase 1 — Safety Foundation Hardening:**
-   - Hardened `ProtectedPathEngine` (`crates/cleora-policy/src/protected_paths.rs`) with parent-directory path traversal rejection (`..`), Windows pagefile/hiberfil/swapfile/registry-hive protection, and multi-drive system folder protection.
-   - Added SQLite migration tables `operation_journal` and `user_preferences` in `crates/cleora-db/src/migrations.rs`.
-3. **Phase 3 — Real Cross-Platform Drive Discovery & Smart Drive Advisor:**
-   - Replaced hardcoded Windows and macOS placeholders in `crates/cleora-platform/src/volumes.rs` with real native volume and hardware media-type discovery (Linux `/proc/mounts` + `/sys/block`, Windows PowerShell `Get-Volume`/`Get-Partition`/`Get-PhysicalDisk`, macOS `df -Pk`).
-   - Built `SmartDriveAdvisor` (`crates/cleora-core/src/drive_advisor.rs`) with `ReservePolicy`, transparent `DriveSuitability` scoring, `KnownUserFolder` (XDG/Windows/macOS) detection, `StorageClassification`, and `SmartPlacementRecommendation`.
-   - Wired `get_smart_drive_report` Tauri command and built the `Smart Drive Advisor` UI (`src/pages/DriveAdvisor.tsx`).
+   - Audited all 5 Rust crates, `src-tauri`, SQLite schema, and React pages; created 8 `docs/*.md` files.
+2. **Phase 1 — Safety Foundation & SQLite Operation Journal:**
+   - Hardened `ProtectedPathEngine` (`crates/cleora-policy/src/protected_paths.rs`) with path traversal rejection, Windows pagefile/hiberfil/registry-hive protection, and multi-drive system folder protection.
+   - Added SQLite `operation_journal` & `user_preferences` tables (`crates/cleora-db/src/migrations.rs`) and `record_journal_entry` / `list_journal_entries` (`crates/cleora-db/src/repositories.rs`).
+   - Persisted `move_folder_to_drive` transactions into `operation_journal` (`src-tauri/src/commands.rs`).
+3. **Phase 2 — Storage Intelligence:**
+   - Built `StorageIntelligence` (`crates/cleora-core/src/storage_intel.rs`) with file-type categorization, file-age buckets, largest files ranking, and empty folder discovery.
+   - Exposed `get_storage_intelligence` Tauri command (`src-tauri/src/commands.rs`) and `apiGetStorageIntelligence` (`src/lib/ipc/commands.ts`).
+4. **Phase 3 — Real Cross-Platform Drive Discovery & Smart Drive Advisor:**
+   - Replaced hardcoded Windows and macOS placeholders in `crates/cleora-platform/src/volumes.rs` with real native volume + storage media-type discovery (Linux `/proc/mounts` + `/sys/block`, Windows PowerShell `Get-Volume`/`Get-Partition`/`Get-PhysicalDisk`, macOS `df -Pk`).
+   - Built `SmartDriveAdvisor` (`crates/cleora-core/src/drive_advisor.rs`) and `src/pages/DriveAdvisor.tsx`.
+5. **Phase 8 — Read-Only System Health:**
+   - Built `SystemHealthProvider` (`crates/cleora-platform/src/health.rs`) for CPU, RAM, OS/uptime, battery, thermal sensors, and honest SMART/unsupported reporting.
+   - Exposed `get_system_health` Tauri command and built `src/pages/SystemHealth.tsx`.
 
 ## Next Incomplete Milestones
-- **Phase 4 — Smart Relocation Center:** Persist `DriveMover` transactions into `operation_journal`, add native Windows Known Folder / Linux XDG config relocation support, and removable drive disconnect warnings.
-- **Phase 2 & 5 — Storage Intelligence & Duplicate Manager:** Empty folder finder, file age/type breakdown, and optional perceptual image similarity.
-- **Phase 7 — Developer Toolbox:** Dedicated Python (`uv`/`poetry`/`conda`/venv), Java/Maven, and Git LFS analyzers.
-- **Phase 8 & 9 — System Health, Privacy Center & Reports Center:** Read-only hardware/SMART/battery monitor, privacy audit, and HTML/CSV/PDF report exporter.
+- **Phase 2 & 5 UI Polish:** Wire `apiGetStorageIntelligence` into `Explorer.tsx` tabs (File Types, File Ages, Empty Folders) and add `apiListOperationJournal` view in `Recovery.tsx`.
+- **Phase 4 — Native Known Folder / XDG Relocation:** Add native Windows Known Folder / Linux `xdg-user-dirs-update` support to `DriveMover`.
+- **Phase 7 — Developer Toolbox:** Add dedicated Python (`uv`/`poetry`/`conda`/venv), Java/Maven, and Git LFS analyzers.
+- **Phase 8 & 9 — Privacy Center & Reports Center:** Browser privacy audit, HTML/CSV/PDF report exporter, and local automation rules.
