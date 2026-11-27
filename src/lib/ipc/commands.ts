@@ -5,6 +5,7 @@ import type {
   CleanupPlan,
   DevEnvironmentItem,
   DuplicateGroup,
+  FolderComparisonReport,
   HistoryData,
   InstalledSoftware,
   JournalEntry,
@@ -16,7 +17,9 @@ import type {
   ScheduleSettings,
   SimilarFileGroup,
   SmartDriveReport,
+  StartupEntry,
   StorageIntelligenceReport,
+  StorageSnapshotRecord,
   Suggestion,
   SystemAuditReport,
   SystemHealthReport,
@@ -683,4 +686,38 @@ export async function apiGetPrivacyAudit(): Promise<PrivacyAuditReport> {
     };
   }
   return await invoke<PrivacyAuditReport>('get_privacy_audit');
+}
+
+export async function apiListStartupItems(): Promise<StartupEntry[]> {
+  if (!isTauri) {
+    return [];
+  }
+  return await invoke<StartupEntry[]>('list_startup_items');
+}
+
+export async function apiCompareFolders(
+  leftPath: string,
+  rightPath: string
+): Promise<FolderComparisonReport> {
+  if (!isTauri) {
+    return {
+      left_path: leftPath,
+      right_path: rightPath,
+      left_files: 0,
+      right_files: 0,
+      left_bytes: 0,
+      right_bytes: 0,
+      only_in_left_count: 0,
+      only_in_right_count: 0,
+      common_relative_count: 0,
+    };
+  }
+  return await invoke<FolderComparisonReport>('compare_folders', { leftPath, rightPath });
+}
+
+export async function apiRecordAndListStorageSnapshots(): Promise<StorageSnapshotRecord[]> {
+  if (!isTauri) {
+    return [];
+  }
+  return await invoke<StorageSnapshotRecord[]>('record_and_list_storage_snapshots');
 }

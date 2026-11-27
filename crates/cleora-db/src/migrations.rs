@@ -155,6 +155,17 @@ impl Migrator {
                 value_json TEXT NOT NULL,
                 updated_at TEXT NOT NULL
             );
+
+            CREATE TABLE IF NOT EXISTS storage_snapshots (
+                id TEXT PRIMARY KEY,
+                mount_point TEXT NOT NULL,
+                capacity_bytes INTEGER NOT NULL,
+                available_bytes INTEGER NOT NULL,
+                used_bytes INTEGER NOT NULL,
+                recorded_at TEXT NOT NULL
+            );
+
+            CREATE INDEX IF NOT EXISTS idx_snapshots_mount_time ON storage_snapshots(mount_point, recorded_at);
             "#,
         )?;
 

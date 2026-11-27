@@ -105,6 +105,7 @@ impl DriveMover {
         };
 
         Self::sync_xdg_known_folder(source, target_path);
+        Self::sync_windows_known_folder(source, target_path);
 
         Ok(MoveResult {
             source_path: source.to_string_lossy().to_string(),
@@ -280,6 +281,50 @@ impl DriveMover {
             }
         }
         #[cfg(not(target_os = "linux"))]
+        {
+            let _ = (source, target);
+        }
+    }
+
+    pub fn windows_known_folder_guid(name: &str) -> Option<&'static str> {
+        match name {
+            "Desktop" => Some("B4BFCC3A-DB2C-424C-B029-7FE99A87C641"),
+            "Documents" => Some("FDD39AD0-238F-46AF-ADB4-6C85480369C7"),
+            "Downloads" => Some("374DE290-123F-4565-9164-39C4925E467B"),
+            "Music" => Some("4BD8D571-6D19-48D3-BE97-422220080E43"),
+            "Pictures" => Some("33E28130-4E1E-4676-835A-98395C3BC3BB"),
+            "Videos" => Some("18989B1D-99B5-455B-841C-AB7C74E4DDFC"),
+            _ => None,
+        }
+    }
+
+    fn sync_windows_known_folder(source: &Path, target: &Path) {
+        #[cfg(target_os = "windows")]
+        {
+            if let Some(name) = source.file_name().and_then(|n| n.to_str())
+                && let Some(guid) = Self::windows_known_folder_guid(name)
+            {
+                let target_str = target.to_string_lossy().replace('\'', "''");
+                let ps = format!(
+                    r#"
+Add-Type -TypeDefinition @"
+using System;
+using System.Runtime.InteropServices;
+public class KnownFolderApi {{
+  [DllImport("shell32.dll")]
+  public static extern int SHSetKnownFolderPath(ref Guid rfid, uint dwFlags, IntPtr hToken, [MarshalAs(UnmanagedType.LPWStr)] string pszPath);
+}}
+"@
+$g = [Guid]::Parse('{guid}')
+[void][KnownFolderApi]::SHSetKnownFolderPath([ref]$g, 0, [IntPtr]::Zero, '{target_str}')
+"#
+                );
+                let _ = std::process::Command::new("powershell")
+                    .args(["-NoProfile", "-Command", &ps])
+                    .status();
+            }
+        }
+        #[cfg(not(target_os = "windows"))]
         {
             let _ = (source, target);
         }

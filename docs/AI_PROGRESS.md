@@ -1,13 +1,14 @@
 # Cleora AI Development Progress
 
-## Completed Milestones
-1. **Phase 0 — Repository Audit & Documentation:** Audited all crates, frontend pages, and SQLite schema; created 8 `docs/*.md` files.
-2. **Phase 1 — Safety Foundation & SQLite Operation Journal:** Hardened `ProtectedPathEngine` (path traversal, Windows pagefile/hiberfil/registry/boot protection), added `operation_journal` + `user_preferences` tables, and wired `Relocation Journal` into `Recovery.tsx`.
-3. **Phase 2 — Storage Intelligence:** Implemented `StorageIntelligence` (`storage_intel.rs`) and wired `Storage Intelligence` tab into `Explorer.tsx`.
-4. **Phase 3 — Real Cross-Platform Drive Discovery & Smart Drive Advisor:** Replaced Windows/macOS volume placeholders with real native discovery (`volumes.rs`) and built `SmartDriveAdvisor` (`drive_advisor.rs` + `DriveAdvisor.tsx`).
-5. **Phase 4 — Native XDG Known Folder Sync:** Integrated `xdg-user-dirs-update` sync into `DriveMover::move_and_symlink` (`mover.rs`).
-6. **Phase 5 — Duplicate Manager Similarity:** Added `DuplicateDetector::find_similar_name_candidates` (`duplicates/mod.rs`), `list_similar_duplicates`, and the Approximate Similar Files section in `Duplicates.tsx` with explicit confidence and explanations separate from exact BLAKE3 matches.
-7. **Phase 7 — Developer Toolbox:** Implemented `DeveloperToolbox` (`dev_toolbox.rs`) with lazy version probing across Android, Rust, Node.js, Flutter, Python, Java/Maven, Docker, and protected Git inspection in `Developer.tsx`.
-8. **Phase 8 — Read-Only System Health & Privacy Center:** Built `SystemHealthProvider` (`health.rs` + `SystemHealth.tsx`) and `PrivacyAuditor` (`privacy.rs` + `Privacy.tsx`).
-9. **Phase 9 — Reports Center:** Built `ReportExporter` (`reports.rs` + `Reports.tsx`) supporting local HTML, CSV, and Print/PDF exports with optional `[HOME]` path redaction.
-10. **Phase 10 — Cross-Platform CI/CD:** Added `.github/workflows/ci.yml` matrix for Linux, Windows, and macOS.
+## Completed Milestones (All Phases 0 through 10)
+1. **Phase 0 — Repository Audit & Documentation:** All 8 `docs/*.md` files created and maintained.
+2. **Phase 1 — Safety Foundation & SQLite Operation Journal:** `ProtectedPathEngine` (traversal, `.git`, `.ssh`, Windows pagefile/hiberfil/registry/boot, Linux/macOS roots), SQLite `operation_journal`, `user_preferences`, `storage_snapshots`.
+3. **Phase 2 — Smart Storage Intelligence:** `Scanner`, `Treemap`, `StorageIntelligence` (File Types, File Ages, Largest Files, Empty Folders, Folder Comparison), and Storage Growth Snapshots in `Explorer.tsx`.
+4. **Phase 3 — Smart Drive Advisor:** Real cross-platform `VolumeProvider` (Linux/Windows/macOS), `SmartDriveAdvisor` suitability scoring, `ReservePolicy`, XDG/Known Folder detection, `StorageClassification`, and `DriveAdvisor.tsx`.
+5. **Phase 4 — Smart Relocation:** `DriveMover` copy-verify-symlink-trash + undo, SQLite `operation_journal` + `Relocation Journal` tab in `Recovery.tsx`, Linux `xdg-user-dirs-update` sync, and Windows `SHSetKnownFolderPath` API sync.
+6. **Phase 5 — Duplicate Manager:** Exact BLAKE3 file & folder Merkle duplicates + approximate filename/version similarity with confidence badges in `Duplicates.tsx`.
+7. **Phase 6 — System Cleaner & Software Manager:** Multi-OS allow-listed cleaners, Trash plans, and multi-OS Software Inventory & Complete Uninstaller in `Applications.tsx`.
+8. **Phase 7 — Developer Toolbox:** Android, Java/Maven, Gradle, Rust, Node.js/npm/pnpm, Flutter/Dart, Python (`pip`/`uv`/`conda`), Docker, and read-only Git inspection in `Developer.tsx`.
+9. **Phase 8 — System Health, Startup Monitor & Privacy Center:** Read-only CPU/RAM/OS/Battery/Thermal + Startup Monitor (`SystemHealth.tsx`), browser cache audit, credential locks, and SSD guidance (`Privacy.tsx`).
+10. **Phase 9 — Automation & Reporting:** Background scheduled reminder timer (`lib.rs`), local HTML, CSV, and Print/PDF reports with `[HOME]` redaction (`Reports.tsx`).
+11. **Phase 10 — Release & CI/CD:** `.github/workflows/ci.yml` cross-platform matrix, rebuilt Windows `.exe` and Linux `.AppImage`/`.deb`/`.rpm` bundles, and `SHA256SUMS.txt`.

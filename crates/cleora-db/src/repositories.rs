@@ -231,3 +231,68 @@ pub struct JournalEntry {
     pub updated_at: String,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct StorageSnapshotRecord {
+    pub id: String,
+    pub mount_point: String,
+    pub capacity_bytes: i64,
+    pub available_bytes: i64,
+    pub used_bytes: i64,
+    pub recorded_at: String,
+}
+
+impl ScanRepository {
+    pub fn record_storage_snapshot(
+        db: &Database,
+        snap: &StorageSnapshotRecord,
+    ) -> rusqlite::Result<()> {
+        db.with_conn(|conn| {
+            conn.execute(
+                "INSERT INTO storage_snapshots (id, mount_point, capacity_bytes, available_bytes, used_bytes, recorded_at)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+                params![
+                    snap.id,
+                    snap.mount_point,
+                    snap.capacity_bytes,
+                    snap.available_bytes,
+                    snap.used_bytes,
+                    snap.recorded_at,
+                ],
+            )?;
+            Ok(())
+        })
+        .map_err(|e| match e {
+            crate::db::DbError::Sqlite(err) => err,
+            _ => rusqlite::Error::QueryReturnedNoRows,
+        })
+    }
+
+    pub fn list_storage_snapshots(db: &Database) -> rusqlite::Result<Vec<StorageSnapshotRecord>> {
+        db.with_conn(|conn| {
+            let mut stmt = conn.prepare(
+                "SELECT id, mount_point, capacity_bytes, available_bytes, used_bytes, recorded_at
+                 FROM storage_snapshots ORDER BY recorded_at DESC LIMIT 60",
+            )?;
+            let rows = stmt.query_map([], |row| {
+                Ok(StorageSnapshotRecord {
+                    id: row.get(0)?,
+                    mount_point: row.get(1)?,
+                    capacity_bytes: row.get(2)?,
+                    available_bytes: row.get(3)?,
+                    used_bytes: row.get(4)?,
+                    recorded_at: row.get(5)?,
+                })
+            })?;
+            let mut out = Vec::new();
+            for r in rows {
+                out.push(r?);
+            }
+            Ok(out)
+        })
+        .map_err(|e| match e {
+            crate::db::DbError::Sqlite(err) => err,
+            _ => rusqlite::Error::QueryReturnedNoRows,
+        })
+    }
+}
+

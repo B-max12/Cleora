@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { apiGetSystemHealth } from '../lib/ipc/commands';
-import type { SystemHealthReport } from '../lib/ipc/types';
+import { apiGetSystemHealth, apiListStartupItems } from '../lib/ipc/commands';
+import type { SystemHealthReport, StartupEntry } from '../lib/ipc/types';
 import { formatBytes, cleanDisplayText } from '../lib/format/bytes';
 import {
   Activity,
@@ -12,17 +12,20 @@ import {
   RefreshCw,
   Clock,
   Info,
+  Power,
 } from 'lucide-react';
 
 export const SystemHealthPage: React.FC = () => {
   const [health, setHealth] = useState<SystemHealthReport | null>(null);
+  const [startupItems, setStartupItems] = useState<StartupEntry[]>([]);
   const [loading, setLoading] = useState(false);
 
   const loadHealth = async () => {
     setLoading(true);
     try {
-      const data = await apiGetSystemHealth();
+      const [data, startup] = await Promise.all([apiGetSystemHealth(), apiListStartupItems()]);
       setHealth(data);
+      setStartupItems(startup);
     } finally {
       setLoading(false);
     }
@@ -160,6 +163,46 @@ export const SystemHealthPage: React.FC = () => {
               </div>
             </div>
           </div>
+
+          {/* Startup Monitor */}
+          <section className="space-y-4">
+            <h2 className="text-base font-bold text-text flex items-center gap-2">
+              <Power className="w-4 h-4 text-accent" />
+              <span>Startup Applications Monitor ({startupItems.length})</span>
+            </h2>
+            {startupItems.length === 0 ? (
+              <div className="p-6 rounded-card bg-surface border border-border text-xs text-text-muted">
+                No user or system autostart entries detected.
+              </div>
+            ) : (
+              <div className="rounded-card bg-surface border border-border divide-y divide-border/60">
+                {startupItems.map((item, idx) => (
+                  <div key={`${item.location}-${idx}`} className="p-4 flex flex-wrap items-center justify-between gap-3 text-xs">
+                    <div className="min-w-0 space-y-0.5">
+                      <div className="font-bold text-text">{cleanDisplayText(item.name)}</div>
+                      <div className="font-mono text-[11px] text-text-muted truncate max-w-2xl">
+                        {item.command || item.location}
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <span className="px-2 py-0.5 rounded-md bg-surface-raised border border-border text-text-muted text-[11px] whitespace-nowrap">
+                        {cleanDisplayText(item.source)}
+                      </span>
+                      <span
+                        className={`px-2 py-0.5 rounded-md border text-[11px] font-semibold whitespace-nowrap ${
+                          item.enabled
+                            ? 'bg-success/10 border-success/30 text-success'
+                            : 'bg-surface-raised border-border text-text-muted'
+                        }`}
+                      >
+                        {item.enabled ? 'Enabled' : 'Disabled'}
+                      </span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
         </>
       )}
     </div>

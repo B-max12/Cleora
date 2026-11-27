@@ -430,3 +430,32 @@ export interface PrivacyAuditReport {
   protected_credentials: ProtectedCredentialFolder[];
   secure_deletion_guidance: string;
 }
+
+export interface StartupEntry {
+  name: string;
+  command: string;
+  location: string;
+  source: string;
+  enabled: boolean;
+}
+
+export interface FolderComparisonReport {
+  left_path: string;
+  right_path: string;
+  left_files: number;
+  right_files: number;
+  left_bytes: number;
+  right_bytes: number;
+  only_in_left_count: number;
+  only_in_right_count: number;
+  common_relative_count: number;
+}
+
+export interface StorageSnapshotRecord {
+  id: string;
+  mount_point: string;
+  capacity_bytes: number;
+  available_bytes: number;
+  used_bytes: number;
+  recorded_at: string;
+}

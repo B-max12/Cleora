@@ -11,10 +11,13 @@ use cleora_core::planning::{CleanupPlan, PlanBuilder, PlanItem};
 use cleora_core::privacy::{PrivacyAuditReport, PrivacyAuditor};
 use cleora_core::recovery::RecoveryManager;
 use cleora_core::scan::{ScanProgress, ScanResult, Scanner};
-use cleora_core::storage_intel::{StorageIntelligence, StorageIntelligenceReport};
+use cleora_core::storage_intel::{
+    FolderComparisonReport, StorageIntelligence, StorageIntelligenceReport,
+};
 use cleora_platform::{
-    AllowlistedActionSpec, InstalledSoftware, SoftwareInventoryProvider, SystemHealthProvider,
-    SystemHealthReport, ToolExecutionResult, ToolRunner, VolumeInfo, VolumeProvider,
+    AllowlistedActionSpec, InstalledSoftware, SoftwareInventoryProvider, StartupEntry,
+    StartupMonitor, SystemHealthProvider, SystemHealthReport, ToolExecutionResult, ToolRunner,
+    VolumeInfo, VolumeProvider,
 };
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
@@ -660,6 +663,48 @@ pub async fn get_privacy_audit() -> Result<PrivacyAuditReport, String> {
     tokio::task::spawn_blocking(PrivacyAuditor::audit)
         .await
         .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn list_startup_items() -> Result<Vec<StartupEntry>, String> {
+    tokio::task::spawn_blocking(StartupMonitor::list_startup_items)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn compare_folders(
+    left_path: String,
+    right_path: String,
+) -> Result<FolderComparisonReport, String> {
+    let left = PathBuf::from(left_path);
+    let right = PathBuf::from(right_path);
+    tokio::task::spawn_blocking(move || StorageIntelligence::compare_folders(&left, &right, 100_000))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub fn record_and_list_storage_snapshots(
+    state: State<'_, AppState>,
+) -> Result<Vec<cleora_db::StorageSnapshotRecord>, String> {
+    let vols = VolumeProvider::list_volumes();
+    let now = chrono::Utc::now().to_rfc3339();
+    for v in vols {
+        let used = v.capacity_bytes.saturating_sub(v.available_bytes);
+        let _ = cleora_db::ScanRepository::record_storage_snapshot(
+            &state.db,
+            &cleora_db::StorageSnapshotRecord {
+                id: uuid::Uuid::new_v4().to_string(),
+                mount_point: v.mount_point,
+                capacity_bytes: v.capacity_bytes as i64,
+                available_bytes: v.available_bytes as i64,
+                used_bytes: used as i64,
+                recorded_at: now.clone(),
+            },
+        );
+    }
+    cleora_db::ScanRepository::list_storage_snapshots(&state.db).map_err(|e| e.to_string())
 }
 
 #[tauri::command]

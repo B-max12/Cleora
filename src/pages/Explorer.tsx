@@ -1,8 +1,17 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { useAppStore } from '../stores/appStore';
 import { formatBytes, cleanDisplayText } from '../lib/format/bytes';
-import { apiRevealPath, apiGetStorageIntelligence } from '../lib/ipc/commands';
-import type { StorageIntelligenceReport } from '../lib/ipc/types';
+import {
+  apiRevealPath,
+  apiGetStorageIntelligence,
+  apiCompareFolders,
+  apiRecordAndListStorageSnapshots,
+} from '../lib/ipc/commands';
+import type {
+  StorageIntelligenceReport,
+  FolderComparisonReport,
+  StorageSnapshotRecord,
+} from '../lib/ipc/types';
 import { Treemap } from '../components/charts/Treemap';
 import {
   Folder,
@@ -34,16 +43,33 @@ export const ExplorerPage: React.FC = () => {
   const [visibleLimit, setVisibleLimit] = useState(100);
   const [intelReport, setIntelReport] = useState<StorageIntelligenceReport | null>(null);
   const [intelLoading, setIntelLoading] = useState(false);
+  const [snapshots, setSnapshots] = useState<StorageSnapshotRecord[]>([]);
+  const [leftPath, setLeftPath] = useState('');
+  const [rightPath, setRightPath] = useState('');
+  const [cmpReport, setCmpReport] = useState<FolderComparisonReport | null>(null);
 
   useEffect(() => {
     if (viewMode !== 'intel') return;
     const target = selectedScanPath || homeDir;
     if (!target) return;
     setIntelLoading(true);
-    apiGetStorageIntelligence(target)
-      .then(setIntelReport)
+    Promise.all([apiGetStorageIntelligence(target), apiRecordAndListStorageSnapshots()])
+      .then(([intel, snaps]) => {
+        setIntelReport(intel);
+        setSnapshots(snaps);
+      })
       .finally(() => setIntelLoading(false));
   }, [viewMode, selectedScanPath, homeDir]);
+
+  const handleCompareFolders = async () => {
+    if (!leftPath.trim() || !rightPath.trim()) return;
+    try {
+      const res = await apiCompareFolders(leftPath.trim(), rightPath.trim());
+      setCmpReport(res);
+    } catch {
+      // ignore invalid paths
+    }
+  };
 
   const sortedAndFilteredEntries = useMemo(() => {
     if (!scanResult) return [];
@@ -177,6 +203,80 @@ export const ExplorerPage: React.FC = () => {
                   <div className="max-h-48 overflow-y-auto space-y-1 font-mono text-[11px] text-text-muted">
                     {intelReport.empty_folders.map((ef) => (
                       <div key={ef}>{ef}</div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Folder Comparison */}
+              <div className="p-5 rounded-card bg-surface border border-border space-y-3">
+                <h3 className="text-sm font-bold text-text">Folder Comparison</h3>
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5 text-xs">
+                  <input
+                    type="text"
+                    value={leftPath}
+                    onChange={(e) => setLeftPath(e.target.value)}
+                    placeholder="First folder path..."
+                    className="bg-surface-raised border border-border rounded-input px-3 py-2 text-text"
+                  />
+                  <input
+                    type="text"
+                    value={rightPath}
+                    onChange={(e) => setRightPath(e.target.value)}
+                    placeholder="Second folder path..."
+                    className="bg-surface-raised border border-border rounded-input px-3 py-2 text-text"
+                  />
+                  <button
+                    type="button"
+                    onClick={handleCompareFolders}
+                    className="px-4 py-2 rounded-input bg-accent text-accent-contrast font-semibold cursor-pointer"
+                  >
+                    Compare Folders
+                  </button>
+                </div>
+                {cmpReport && (
+                  <div className="grid grid-cols-2 md:grid-cols-4 gap-3 pt-2 text-xs">
+                    <div className="p-3 rounded bg-surface-raised border border-border">
+                      <div className="text-text-muted">Left</div>
+                      <div className="font-bold text-text">
+                        {cmpReport.left_files} files ({formatBytes(cmpReport.left_bytes)})
+                      </div>
+                    </div>
+                    <div className="p-3 rounded bg-surface-raised border border-border">
+                      <div className="text-text-muted">Right</div>
+                      <div className="font-bold text-text">
+                        {cmpReport.right_files} files ({formatBytes(cmpReport.right_bytes)})
+                      </div>
+                    </div>
+                    <div className="p-3 rounded bg-surface-raised border border-border">
+                      <div className="text-text-muted">Shared Paths</div>
+                      <div className="font-bold text-success">{cmpReport.common_relative_count}</div>
+                    </div>
+                    <div className="p-3 rounded bg-surface-raised border border-border">
+                      <div className="text-text-muted">Unique Left / Right</div>
+                      <div className="font-bold text-text">
+                        {cmpReport.only_in_left_count} / {cmpReport.only_in_right_count}
+                      </div>
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* Storage Growth Snapshots */}
+              {snapshots.length > 0 && (
+                <div className="p-5 rounded-card bg-surface border border-border space-y-2">
+                  <h3 className="text-sm font-bold text-text">
+                    Storage Growth Snapshots ({snapshots.length})
+                  </h3>
+                  <div className="max-h-40 overflow-y-auto divide-y divide-border/50 text-xs">
+                    {snapshots.slice(0, 12).map((s) => (
+                      <div key={s.id} className="py-1.5 flex items-center justify-between">
+                        <span className="font-mono text-text">{s.mount_point}</span>
+                        <span className="text-text-muted">
+                          {formatBytes(s.used_bytes)} used · {formatBytes(s.available_bytes)} free ·{' '}
+                          {new Date(s.recorded_at).toLocaleString()}
+                        </span>
+                      </div>
                     ))}
                   </div>
                 </div>

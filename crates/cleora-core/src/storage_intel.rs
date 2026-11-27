@@ -30,6 +30,19 @@ pub struct LargeFileEntry {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct FolderComparisonReport {
+    pub left_path: String,
+    pub right_path: String,
+    pub left_files: usize,
+    pub right_files: usize,
+    pub left_bytes: u64,
+    pub right_bytes: u64,
+    pub only_in_left_count: usize,
+    pub only_in_right_count: usize,
+    pub common_relative_count: usize,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct StorageIntelligenceReport {
     pub root_path: String,
     pub total_files: usize,
@@ -199,6 +212,63 @@ impl StorageIntelligence {
             _ => "Other Files",
         }
     }
+
+    /// Compares two directories by relative file paths, file counts, and byte totals.
+    pub fn compare_folders(
+        left: &Path,
+        right: &Path,
+        max_entries: usize,
+    ) -> Result<FolderComparisonReport, String> {
+        if !left.exists() || !left.is_dir() {
+            return Err(format!("Left path is not a directory: {}", left.display()));
+        }
+        if !right.exists() || !right.is_dir() {
+            return Err(format!("Right path is not a directory: {}", right.display()));
+        }
+
+        let collect = |root: &Path| -> (std::collections::HashSet<String>, u64) {
+            let mut set = std::collections::HashSet::new();
+            let mut bytes = 0u64;
+            for (idx, entry) in WalkDir::new(root)
+                .follow_links(false)
+                .into_iter()
+                .flatten()
+                .enumerate()
+            {
+                if idx >= max_entries {
+                    break;
+                }
+                if entry.file_type().is_file()
+                    && let Ok(rel) = entry.path().strip_prefix(root)
+                {
+                    set.insert(rel.to_string_lossy().replace('\\', "/"));
+                    if let Ok(m) = entry.metadata() {
+                        bytes += m.len();
+                    }
+                }
+            }
+            (set, bytes)
+        };
+
+        let (left_set, left_bytes) = collect(left);
+        let (right_set, right_bytes) = collect(right);
+
+        let common_relative_count = left_set.intersection(&right_set).count();
+        let only_in_left_count = left_set.difference(&right_set).count();
+        let only_in_right_count = right_set.difference(&left_set).count();
+
+        Ok(FolderComparisonReport {
+            left_path: left.to_string_lossy().to_string(),
+            right_path: right.to_string_lossy().to_string(),
+            left_files: left_set.len(),
+            right_files: right_set.len(),
+            left_bytes,
+            right_bytes,
+            only_in_left_count,
+            only_in_right_count,
+            common_relative_count,
+        })
+    }
 }
 
 #[cfg(test)]
@@ -219,6 +289,23 @@ mod tests {
         assert!(report.file_types.iter().any(|t| t.category == "Videos"));
         assert_eq!(report.largest_files.len(), 1);
         assert_eq!(report.largest_files[0].name, "movie.mkv");
+    }
+
+    #[test]
+    fn test_compare_folders_identifies_common_and_unique_files() {
+        let tmp = tempfile::tempdir().unwrap();
+        let left = tmp.path().join("left");
+        let right = tmp.path().join("right");
+        fs::create_dir_all(&left).unwrap();
+        fs::create_dir_all(&right).unwrap();
+        fs::write(left.join("shared.txt"), b"123").unwrap();
+        fs::write(left.join("left_only.txt"), b"12345").unwrap();
+        fs::write(right.join("shared.txt"), b"123").unwrap();
+
+        let cmp = StorageIntelligence::compare_folders(&left, &right, 1000).unwrap();
+        assert_eq!(cmp.common_relative_count, 1);
+        assert_eq!(cmp.only_in_left_count, 1);
+        assert_eq!(cmp.only_in_right_count, 0);
     }
 }
 

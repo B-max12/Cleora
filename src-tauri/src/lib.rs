@@ -59,6 +59,34 @@ pub fn run() {
             }
 
             let _tray = tray_builder.build(app)?;
+
+            // Lightweight local background automation & storage alert monitor
+            let app_handle = app.handle().clone();
+            tauri::async_runtime::spawn(async move {
+                loop {
+                    tokio::time::sleep(std::time::Duration::from_secs(6 * 3600)).await;
+                    let st = app_handle.state::<AppState>();
+                    let sched = st.schedule_settings.lock().unwrap().clone();
+                    if sched.enabled {
+                        let should_notify = sched
+                            .last_run_at
+                            .as_deref()
+                            .and_then(|s| chrono::DateTime::parse_from_rfc3339(s).ok())
+                            .map(|dt| {
+                                (chrono::Utc::now() - dt.with_timezone(&chrono::Utc)).num_days()
+                                    >= i64::from(sched.frequency_days)
+                            })
+                            .unwrap_or(true);
+                        if should_notify {
+                            let _ = cleora_platform::ToolRunner::send_desktop_notification(
+                                "Cleora: Scheduled Storage Check",
+                                "Your scheduled cleanup reminder is ready in Settings.",
+                            );
+                        }
+                    }
+                }
+            });
+
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -92,6 +120,9 @@ pub fn run() {
             list_operation_journal,
             analyze_developer_environments,
             get_privacy_audit,
+            list_startup_items,
+            compare_folders,
+            record_and_list_storage_snapshots,
             export_local_report
         ])
         .run(tauri::generate_context!())
