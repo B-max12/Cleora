@@ -30,20 +30,12 @@ impl DeveloperToolbox {
     pub fn analyze_with_home(home: &Path, project_root: Option<&Path>) -> Vec<DevEnvironmentItem> {
         let mut items = Vec::new();
 
-        let rust_ver = Self::probe_version("rustc", &["--version"]);
-        let node_ver = Self::probe_version("node", &["--version"]);
-        let py_ver = Self::probe_version("python3", &["--version"])
-            .or_else(|| Self::probe_version("python", &["--version"]));
-        let flutter_ver = Self::probe_version("flutter", &["--version"]);
-        let java_ver = Self::probe_version("java", &["-version"]);
-        let docker_ver = Self::probe_version("docker", &["--version"]);
-        let git_ver = Self::probe_version("git", &["--version"]);
-
         struct Spec<'a> {
             id: &'a str,
             name: &'a str,
             category: &'a str,
-            version: Option<String>,
+            bin: Option<&'a str>,
+            ver_args: &'a [&'a str],
             path: PathBuf,
             safety: &'a str,
             rec: &'a str,
@@ -57,7 +49,8 @@ impl DeveloperToolbox {
                 id: "android-sdk",
                 name: "Android SDK and Emulators",
                 category: "Android",
-                version: None,
+                bin: None,
+                ver_args: &[],
                 path: home.join("Android"),
                 safety: "Relocate with Awareness",
                 rec: "Move SDK and system images to a secondary SSD or HDD if system drive is low.",
@@ -69,7 +62,8 @@ impl DeveloperToolbox {
                 id: "android-avd",
                 name: "Android AVD and Build Cache",
                 category: "Android",
-                version: None,
+                bin: None,
+                ver_args: &[],
                 path: home.join(".android"),
                 safety: "Safe Cache Clean",
                 rec: "Clean AVD and Android build cache directories.",
@@ -81,7 +75,8 @@ impl DeveloperToolbox {
                 id: "gradle-cache",
                 name: "Gradle Cache and Wrappers",
                 category: "Java and Android",
-                version: java_ver.clone(),
+                bin: Some("java"),
+                ver_args: &["-version"],
                 path: home.join(".gradle"),
                 safety: "Safe Cache Clean",
                 rec: "Clean ~/.gradle/caches to reclaim downloaded JARs and wrapper zips.",
@@ -93,7 +88,8 @@ impl DeveloperToolbox {
                 id: "maven-repo",
                 name: "Maven Local Repository",
                 category: "Java",
-                version: java_ver,
+                bin: Some("java"),
+                ver_args: &["-version"],
                 path: home.join(".m2/repository"),
                 safety: "Relocate with Awareness",
                 rec: "Review old dependency versions inside ~/.m2/repository.",
@@ -105,7 +101,8 @@ impl DeveloperToolbox {
                 id: "rust-cargo",
                 name: "Rust Cargo Registry and Git Cache",
                 category: "Rust",
-                version: rust_ver,
+                bin: Some("rustc"),
+                ver_args: &["--version"],
                 path: home.join(".cargo"),
                 safety: "Safe Cache Clean",
                 rec: "Clean Cargo registry cache and git db archives.",
@@ -117,7 +114,8 @@ impl DeveloperToolbox {
                 id: "node-npm",
                 name: "Node npm Package Cache",
                 category: "Node.js",
-                version: node_ver.clone(),
+                bin: Some("node"),
+                ver_args: &["--version"],
                 path: home.join(".npm"),
                 safety: "Safe Tool Clean",
                 rec: "Run npm cache clean to purge cached tarballs.",
@@ -129,7 +127,8 @@ impl DeveloperToolbox {
                 id: "node-pnpm",
                 name: "pnpm Content Addressable Store",
                 category: "Node.js",
-                version: node_ver,
+                bin: Some("node"),
+                ver_args: &["--version"],
                 path: home.join(".local/share/pnpm/store"),
                 safety: "Safe Tool Clean",
                 rec: "Prune unreferenced packages from the pnpm store.",
@@ -141,7 +140,8 @@ impl DeveloperToolbox {
                 id: "flutter-pub",
                 name: "Flutter and Dart Pub Cache",
                 category: "Flutter",
-                version: flutter_ver,
+                bin: Some("dart"),
+                ver_args: &["--version"],
                 path: home.join(".pub-cache"),
                 safety: "Safe Cache Clean",
                 rec: "Clean ~/.pub-cache and ~/.dartServer.",
@@ -153,7 +153,8 @@ impl DeveloperToolbox {
                 id: "python-pip",
                 name: "Python pip Wheel Cache",
                 category: "Python",
-                version: py_ver.clone(),
+                bin: Some("python3"),
+                ver_args: &["--version"],
                 path: home.join(".cache/pip"),
                 safety: "Safe Cache Clean",
                 rec: "Clean pip wheel and HTTP download cache.",
@@ -165,7 +166,8 @@ impl DeveloperToolbox {
                 id: "python-uv",
                 name: "Python uv Package Cache",
                 category: "Python",
-                version: py_ver.clone(),
+                bin: Some("python3"),
+                ver_args: &["--version"],
                 path: home.join(".cache/uv"),
                 safety: "Safe Cache Clean",
                 rec: "Clean uv cached wheels and archives if disk space is tight.",
@@ -177,7 +179,8 @@ impl DeveloperToolbox {
                 id: "python-conda",
                 name: "Conda Environments and Packages",
                 category: "Python",
-                version: py_ver,
+                bin: Some("python3"),
+                ver_args: &["--version"],
                 path: home.join(".conda"),
                 safety: "Keep or Inspect Carefully",
                 rec: "Inspect unused Conda environments before removing.",
@@ -189,7 +192,8 @@ impl DeveloperToolbox {
                 id: "docker-rootless",
                 name: "Docker Rootless Images and Volumes",
                 category: "Docker",
-                version: docker_ver,
+                bin: Some("docker"),
+                ver_args: &["--version"],
                 path: home.join(".local/share/docker"),
                 safety: "Safe Tool Clean",
                 rec: "Prune dangling images and stopped containers.",
@@ -203,11 +207,14 @@ impl DeveloperToolbox {
             if spec.path.exists() {
                 let sz = SpaceHogAdvisor::fast_dir_size(&spec.path, 60_000);
                 if sz > 0 {
+                    let version = spec
+                        .bin
+                        .and_then(|b| Self::probe_version(b, spec.ver_args));
                     items.push(DevEnvironmentItem {
                         id: spec.id.to_string(),
                         name: spec.name.to_string(),
                         category: spec.category.to_string(),
-                        version: spec.version,
+                        version,
                         path: spec.path.to_string_lossy().to_string(),
                         size_bytes: sz,
                         safety_classification: spec.safety.to_string(),
@@ -224,6 +231,7 @@ impl DeveloperToolbox {
             let git_dir = root.join(".git");
             if git_dir.exists() {
                 let git_sz = SpaceHogAdvisor::fast_dir_size(&git_dir, 50_000);
+                let git_ver = Self::probe_version("git", &["--version"]);
                 items.push(DevEnvironmentItem {
                     id: "git-repo".to_string(),
                     name: "Git Repository History (Protected)".to_string(),

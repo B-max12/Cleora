@@ -90,6 +90,7 @@ pub fn run() {
             get_system_health,
             list_operation_journal,
             analyze_developer_environments,
+            get_privacy_audit,
             export_local_report
         ])
         .run(tauri::generate_context!())

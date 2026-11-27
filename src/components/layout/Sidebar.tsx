@@ -14,6 +14,7 @@ import {
   Activity,
   Code2,
   FileBarChart,
+  Lock,
 } from 'lucide-react';
 
 interface NavItem {
@@ -68,6 +69,7 @@ export const Sidebar: React.FC = () => {
       badge: selectedPlanItems.length,
     },
     { id: 'recovery', label: 'Restore and History', icon: RotateCcw },
+    { id: 'privacy', label: 'Privacy Center', icon: Lock },
     { id: 'reports', label: 'Reports Center', icon: FileBarChart },
     { id: 'settings', label: 'Settings and Schedule', icon: Settings },
     { id: 'help', label: 'Help and Guide', icon: HelpCircle },

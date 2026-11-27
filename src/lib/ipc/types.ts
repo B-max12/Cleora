@@ -400,3 +400,25 @@ export interface DevEnvironmentItem {
   recovery_option: string;
   action_id?: string;
 }
+
+export interface BrowserCacheExposure {
+  browser_name: string;
+  cache_path: string;
+  size_bytes: number;
+  note: string;
+}
+
+export interface ProtectedCredentialFolder {
+  name: string;
+  path: string;
+  exists: boolean;
+  status: string;
+}
+
+export interface PrivacyAuditReport {
+  telemetry_status: string;
+  offline_mode: boolean;
+  browser_caches: BrowserCacheExposure[];
+  protected_credentials: ProtectedCredentialFolder[];
+  secure_deletion_guidance: string;
+}

@@ -55,6 +55,7 @@ export const TopBar: React.FC = () => {
     developer: 'Developer Project Caches',
     applications: 'Desktop Installed Software Audit and Uninstaller',
     system_health: 'System Health and Hardware Sensors',
+    privacy: 'Privacy Center and Protected Paths',
     reports: 'Reports Center',
     review_plan: 'Review Trash Plan',
     action_progress: 'Cleanup Summary',

@@ -7,6 +7,7 @@ pub mod duplicates;
 pub mod errors;
 pub mod mover;
 pub mod planning;
+pub mod privacy;
 pub mod recovery;
 pub mod reports;
 pub mod scan;

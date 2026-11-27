@@ -11,6 +11,7 @@ import type {
   LowDiskAlert,
   MoveResult,
   PlanItem,
+  PrivacyAuditReport,
   ScanResult,
   ScheduleSettings,
   SmartDriveReport,
@@ -660,4 +661,18 @@ export async function apiExportLocalReport(
     return format === 'csv' ? 'Section,Name,Location\n' : '<html><body>Cleora Report</body></html>';
   }
   return await invoke<string>('export_local_report', { format, redactPaths });
+}
+
+export async function apiGetPrivacyAudit(): Promise<PrivacyAuditReport> {
+  if (!isTauri) {
+    return {
+      telemetry_status: 'Zero Telemetry (100% Local Processing)',
+      offline_mode: true,
+      browser_caches: [],
+      protected_credentials: [],
+      secure_deletion_guidance:
+        'Use full disk encryption for sensitive data on SSDs and copy on write filesystems.',
+    };
+  }
+  return await invoke<PrivacyAuditReport>('get_privacy_audit');
 }

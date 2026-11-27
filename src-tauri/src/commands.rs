@@ -8,6 +8,7 @@ use cleora_core::cleanup::{CleanupExecutionSummary, CleanupExecutor};
 use cleora_core::duplicates::{DuplicateDetector, DuplicateGroup};
 use cleora_core::mover::{DriveMover, MoveResult};
 use cleora_core::planning::{CleanupPlan, PlanBuilder, PlanItem};
+use cleora_core::privacy::{PrivacyAuditReport, PrivacyAuditor};
 use cleora_core::recovery::RecoveryManager;
 use cleora_core::scan::{ScanProgress, ScanResult, Scanner};
 use cleora_core::storage_intel::{StorageIntelligence, StorageIntelligenceReport};
@@ -635,6 +636,13 @@ pub async fn analyze_developer_environments(
 ) -> Result<Vec<DevEnvironmentItem>, String> {
     let root_path = project_root.map(PathBuf::from);
     tokio::task::spawn_blocking(move || DeveloperToolbox::analyze(root_path.as_deref()))
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn get_privacy_audit() -> Result<PrivacyAuditReport, String> {
+    tokio::task::spawn_blocking(PrivacyAuditor::audit)
         .await
         .map_err(|e| e.to_string())
 }
