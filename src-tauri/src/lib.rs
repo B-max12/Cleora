@@ -64,6 +64,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             get_system_overview,
             list_volumes,
+            get_smart_drive_report,
             list_allowlisted_actions,
             check_low_disk_space,
             get_system_audit,

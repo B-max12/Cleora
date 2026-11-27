@@ -6,6 +6,7 @@ import { Shell } from '../components/layout/Shell';
 // Pages
 import { OnboardingPage } from '../pages/Onboarding';
 import { OverviewPage } from '../pages/Overview';
+import { DriveAdvisorPage } from '../pages/DriveAdvisor';
 import { AnalyzePage } from '../pages/Analyze';
 import { ScanProgressPage } from '../pages/ScanProgress';
 import { ExplorerPage } from '../pages/Explorer';
@@ -35,6 +36,8 @@ export const App: React.FC = () => {
     switch (activeView) {
       case 'overview':
         return <OverviewPage />;
+      case 'drive_advisor':
+        return <DriveAdvisorPage />;
       case 'analyze':
         return <AnalyzePage />;
       case 'scan_progress':

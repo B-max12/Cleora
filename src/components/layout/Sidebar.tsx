@@ -10,6 +10,7 @@ import {
   HelpCircle,
   FolderTree,
   Layers,
+  Compass,
 } from 'lucide-react';
 
 interface NavItem {
@@ -37,6 +38,7 @@ export const Sidebar: React.FC = () => {
 
   const primaryItems: NavItem[] = [
     { id: 'overview', label: 'Home and Audit', icon: LayoutDashboard },
+    { id: 'drive_advisor', label: 'Smart Drive Advisor', icon: Compass },
     {
       id: 'recommendations',
       label: 'Clean Up Hub',

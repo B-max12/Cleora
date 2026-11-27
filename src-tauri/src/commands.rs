@@ -1,5 +1,6 @@
 use crate::state::{AppState, ScheduleSettings};
 use cleora_core::catalog::{SpaceHogAdvisor, SystemAuditReport};
+use cleora_core::drive_advisor::{ReservePolicy, SmartDriveAdvisor, SmartDriveReport};
 use cleora_core::classification::{Classifier, Suggestion};
 use cleora_core::cleanup::{CleanupExecutionSummary, CleanupExecutor};
 use cleora_core::duplicates::{DuplicateDetector, DuplicateGroup};
@@ -58,6 +59,22 @@ pub fn get_system_overview(_state: State<'_, AppState>) -> SystemOverview {
 #[tauri::command]
 pub fn list_volumes() -> Vec<VolumeInfo> {
     VolumeProvider::list_volumes()
+}
+
+#[tauri::command]
+pub async fn get_smart_drive_report(
+    min_free_percent: Option<u8>,
+    min_free_gb: Option<u64>,
+    allow_removable: Option<bool>,
+) -> Result<SmartDriveReport, String> {
+    let policy = ReservePolicy {
+        min_free_percent: min_free_percent.unwrap_or(15).clamp(5, 50),
+        min_free_bytes: min_free_gb.unwrap_or(10) * 1_073_741_824,
+        allow_removable_destinations: allow_removable.unwrap_or(false),
+    };
+    tokio::task::spawn_blocking(move || SmartDriveAdvisor::analyze(Some(policy)))
+        .await
+        .map_err(|e| e.to_string())
 }
 
 #[tauri::command]

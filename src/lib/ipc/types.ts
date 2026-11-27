@@ -9,6 +9,81 @@ export interface VolumeInfo {
   available_bytes: number;
   is_removable: boolean;
   is_network: boolean;
+  storage_type: string;
+  device_model?: string;
+  bus_type?: string;
+  is_read_only: boolean;
+  parent_disk?: string;
+}
+
+export interface ReservePolicy {
+  min_free_percent: number;
+  min_free_bytes: number;
+  allow_removable_destinations: boolean;
+}
+
+export type StorageClassification =
+  | 'safe_to_relocate'
+  | 'relocate_with_awareness'
+  | 'keep_in_current_location'
+  | 'protected';
+
+export interface KnownUserFolder {
+  id: string;
+  name: string;
+  path: string;
+  exists: boolean;
+  is_symlink: boolean;
+  is_on_system_drive: boolean;
+  enclosing_mount: string;
+  size_bytes: number;
+  file_count: number;
+  largest_file_name?: string;
+  largest_file_bytes: number;
+  classification: StorageClassification;
+  classification_reason: string;
+  usage_profile: string;
+}
+
+export interface DriveSuitability {
+  volume: VolumeInfo;
+  used_bytes: number;
+  free_percent: number;
+  suitability_score: number;
+  suitability_tier: string;
+  recommended_for: string[];
+  warnings: string[];
+  is_system_drive: boolean;
+  meets_reserve_policy: boolean;
+}
+
+export interface SmartPlacementRecommendation {
+  id: string;
+  folder_name: string;
+  current_location: string;
+  proposed_destination: string;
+  target_drive_name: string;
+  target_storage_type: string;
+  data_size_bytes: number;
+  expected_dest_free_after_bytes: number;
+  expected_dest_free_percent: number;
+  reason: string;
+  risks: string[];
+  required_user_action: string;
+  recovery_available: boolean;
+  classification: StorageClassification;
+}
+
+export interface SmartDriveReport {
+  generated_at: string;
+  policy: ReservePolicy;
+  system_drive_mount: string;
+  system_drive_free_percent: number;
+  system_drive_low_space: boolean;
+  drives: DriveSuitability[];
+  user_folders: KnownUserFolder[];
+  recommendations: SmartPlacementRecommendation[];
+  total_relocatable_bytes: number;
 }
 
 export interface SystemOverview {

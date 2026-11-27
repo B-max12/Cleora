@@ -16,6 +16,7 @@ import type {
 export type AppView =
   | 'onboarding'
   | 'overview'
+  | 'drive_advisor'
   | 'analyze'
   | 'scan_progress'
   | 'explorer'

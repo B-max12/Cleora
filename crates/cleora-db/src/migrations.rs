@@ -134,6 +134,27 @@ impl Migrator {
                 severity TEXT NOT NULL,
                 details_redacted_json TEXT NOT NULL
             );
+
+            CREATE TABLE IF NOT EXISTS operation_journal (
+                id TEXT PRIMARY KEY,
+                operation_type TEXT NOT NULL,
+                status TEXT NOT NULL,
+                source_path TEXT NOT NULL,
+                destination_path TEXT,
+                bytes_expected INTEGER NOT NULL DEFAULT 0,
+                bytes_verified INTEGER NOT NULL DEFAULT 0,
+                recovery_note TEXT,
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            );
+
+            CREATE INDEX IF NOT EXISTS idx_journal_status ON operation_journal(status);
+
+            CREATE TABLE IF NOT EXISTS user_preferences (
+                key TEXT PRIMARY KEY,
+                value_json TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            );
             "#,
         )?;
 

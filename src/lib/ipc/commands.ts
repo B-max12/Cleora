@@ -11,6 +11,7 @@ import type {
   PlanItem,
   ScanResult,
   ScheduleSettings,
+  SmartDriveReport,
   Suggestion,
   SystemAuditReport,
   SystemOverview,
@@ -49,6 +50,8 @@ export async function apiListVolumes(): Promise<VolumeInfo[]> {
         available_bytes: 16_000_000_000,
         is_removable: false,
         is_network: false,
+        storage_type: 'NVMe SSD',
+        is_read_only: false,
       },
       {
         id: '/mnt/hdd',
@@ -59,10 +62,41 @@ export async function apiListVolumes(): Promise<VolumeInfo[]> {
         available_bytes: 323_000_000_000,
         is_removable: false,
         is_network: false,
+        storage_type: 'Internal HDD',
+        is_read_only: false,
       },
     ];
   }
   return await invoke<VolumeInfo[]>('list_volumes');
+}
+
+export async function apiGetSmartDriveReport(
+  minFreePercent = 15,
+  minFreeGb = 10,
+  allowRemovable = false
+): Promise<SmartDriveReport> {
+  if (!isTauri) {
+    return {
+      generated_at: new Date().toISOString(),
+      policy: {
+        min_free_percent: minFreePercent,
+        min_free_bytes: minFreeGb * 1_073_741_824,
+        allow_removable_destinations: allowRemovable,
+      },
+      system_drive_mount: '/',
+      system_drive_free_percent: 14,
+      system_drive_low_space: true,
+      drives: [],
+      user_folders: [],
+      recommendations: [],
+      total_relocatable_bytes: 0,
+    };
+  }
+  return await invoke<SmartDriveReport>('get_smart_drive_report', {
+    minFreePercent,
+    minFreeGb,
+    allowRemovable,
+  });
 }
 
 export async function apiCheckLowDiskSpace(): Promise<LowDiskAlert> {

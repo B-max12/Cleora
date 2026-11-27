@@ -46,6 +46,7 @@ export const TopBar: React.FC = () => {
 
   const titleMap: Record<string, string> = {
     overview: 'Home and System Space Audit',
+    drive_advisor: 'Smart Drive Advisor',
     analyze: 'Scan Specific Folder',
     scan_progress: 'Scanning Storage',
     explorer: 'Storage Map and Folder Sizes',
