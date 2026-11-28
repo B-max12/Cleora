@@ -12,3 +12,10 @@
 9. **Phase 8 — System Health, Startup Monitor & Privacy Center:** Read-only CPU/RAM/OS/Battery/Thermal + Startup Monitor (`SystemHealth.tsx`), browser cache audit, credential locks, and SSD guidance (`Privacy.tsx`).
 10. **Phase 9 — Automation & Reporting:** Background scheduled reminder timer (`lib.rs`), local HTML, CSV, and Print/PDF reports with `[HOME]` redaction (`Reports.tsx`).
 11. **Phase 10 — Release & CI/CD:** `.github/workflows/ci.yml` cross-platform matrix, rebuilt Windows `.exe` and Linux `.AppImage`/`.deb`/`.rpm` bundles, and `SHA256SUMS.txt`.
+
+## Final State (2026-11-28)
+- **All 11 phases complete** — 43 Rust unit tests passing, `cargo clippy -- -D warnings` clean.
+- **Installed locally:** `~/.local/bin/cleora` (23 MB), app icon in GNOME app grid confirmed working.
+- **Bundles:** AppImage (108.42 MiB), .deb (8.75 MiB), .rpm (8.76 MiB) — all built from commit `95190e4`.
+- **Explorer fix:** Storage Intelligence tab accessible before folder scan.
+- **Reports fix:** PDF print uses hidden `<iframe>` for Tauri WebView compatibility.
