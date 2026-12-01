@@ -61,16 +61,16 @@ export const ReviewPlanPage: React.FC = () => {
     return (
       <div className="p-12 text-center text-text-muted space-y-3 select-none">
         <ShieldAlert className="w-12 h-12 mx-auto stroke-1 text-text-muted" />
-        <h3 className="text-sm font-semibold text-text">No items selected in cleanup plan</h3>
-        <p className="text-xs">
-          Select items from Clean Up Hub, Installed Apps, Duplicates, or Storage Map to prepare a safe cleanup plan.
+        <h3 className="text-sm font-semibold text-text">No items selected yet</h3>
+        <p className="text-xs max-w-md mx-auto">
+          Check the box next to any files in Clean Up, Installed Apps, Duplicates, or Storage Map — they&apos;ll appear here for a final check before moving to Trash.
         </p>
         <button
           type="button"
           onClick={() => setActiveView('recommendations')}
           className="px-4 py-2 rounded-input bg-accent text-accent-contrast font-medium text-xs shadow cursor-pointer"
         >
-          Browse Clean Up Hub
+          Go to Clean Up
         </button>
       </div>
     );
@@ -82,10 +82,10 @@ export const ReviewPlanPage: React.FC = () => {
       <div className="p-6 rounded-card bg-surface border border-border shadow-sm flex flex-wrap items-center justify-between gap-4">
         <div>
           <span className="text-[11px] font-bold text-accent uppercase tracking-wider block">
-            Mandatory Verification Gate
+            Final Check Before Moving to Trash
           </span>
           <h1 className="text-xl font-bold tracking-tight text-text">
-            Review before anything changes
+            Review Selected Items
           </h1>
         </div>
         <div className="text-right">

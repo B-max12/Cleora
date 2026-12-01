@@ -15,6 +15,7 @@ import {
 export const TopBar: React.FC = () => {
   const {
     activeView,
+    uiMode,
     theme,
     toggleTheme,
     setActiveView,
@@ -45,24 +46,24 @@ export const TopBar: React.FC = () => {
   }, []);
 
   const titleMap: Record<string, string> = {
-    overview: 'Home and System Space Audit',
-    drive_advisor: 'Smart Drive Advisor',
-    analyze: 'Scan Specific Folder',
+    overview: 'Home',
+    drive_advisor: 'Move Folders to Another Drive',
+    analyze: 'Scan a Folder',
     scan_progress: 'Scanning Storage',
-    explorer: 'Storage Map and Folder Sizes',
-    recommendations: 'Clean Up Hub for Safe Actions and Caches',
-    duplicates: 'Duplicate Files Finder',
-    developer: 'Developer Project Caches',
-    applications: 'Desktop Installed Software Audit and Uninstaller',
-    system_health: 'System Health and Hardware Sensors',
-    privacy: 'Privacy Center and Protected Paths',
-    reports: 'Reports Center',
-    review_plan: 'Review Trash Plan',
+    explorer: 'Storage Map',
+    recommendations: 'Clean Up Safe Junk & Caches',
+    duplicates: 'Duplicate Files',
+    developer: 'Developer Caches',
+    applications: 'Installed Apps',
+    system_health: 'System Health',
+    privacy: 'Privacy & Protected Files',
+    reports: 'Storage Reports',
+    review_plan: 'Review Selected Items',
     action_progress: 'Cleanup Summary',
-    recovery: 'Restore Files and History',
-    history: 'Restore Files and History',
-    settings: 'Settings and Scheduled Cleanup',
-    help: 'Help and Storage Guide',
+    recovery: 'Undo & History',
+    history: 'Undo & History',
+    settings: 'Settings',
+    help: 'Help & Guide',
     onboarding: 'Welcome to Cleora',
   };
 
@@ -74,9 +75,9 @@ export const TopBar: React.FC = () => {
         </h2>
         <span className="text-xs text-text-muted px-2.5 py-0.5 rounded-md bg-surface-raised border border-border hidden sm:flex items-center gap-1.5 whitespace-nowrap shrink-0">
           <ShieldCheck className="w-3.5 h-3.5 text-success shrink-0" />
-          <span>Safe Mode Active</span>
+          <span>Safe Mode</span>
         </span>
-        {osBadge && (
+        {uiMode === 'pro' && osBadge && (
           <span className="text-xs text-text-muted px-2.5 py-0.5 rounded-md bg-surface-raised border border-border hidden lg:flex items-center gap-1.5 whitespace-nowrap shrink-0">
             <Cpu className="w-3.5 h-3.5 text-accent shrink-0" />
             <span>{osBadge}</span>

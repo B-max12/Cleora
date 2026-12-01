@@ -2,6 +2,7 @@ import React from 'react';
 import { Sidebar } from './Sidebar';
 import { TopBar } from './TopBar';
 import { ActivityBar } from './ActivityBar';
+import { SelectionBar } from './SelectionBar';
 
 interface ShellProps {
   children: React.ReactNode;
@@ -16,6 +17,7 @@ export const Shell: React.FC<ShellProps> = ({ children }) => {
         <main className="flex-1 overflow-y-auto">
           {children}
         </main>
+        <SelectionBar />
         <ActivityBar />
       </div>
     </div>

@@ -127,10 +127,10 @@ export const RecommendationsPage: React.FC = () => {
     const cleanLabel = cleanDisplayText(label);
     setConfirmModal({
       isOpen: true,
-      title: `Move and Symlink ${cleanLabel}`,
-      description: `Move ${sourcePath} to ${targetPath} and replace the original with a symbolic link?`,
-      details: [`Source: ${sourcePath}`, `Destination: ${targetPath}`],
-      confirmLabel: 'Move and Symlink Safely',
+      title: `Move ${cleanLabel} to Another Drive`,
+      description: `Move ${sourcePath} to ${targetPath}? Cleora leaves an automatic shortcut behind so all your apps keep working normally.`,
+      details: [`From: ${sourcePath}`, `To: ${targetPath}`],
+      confirmLabel: 'Move to Secondary Drive',
       onConfirm: async () => {
         setConfirmModal((prev) => ({ ...prev, isOpen: false }));
         setMovingSource(sourcePath);

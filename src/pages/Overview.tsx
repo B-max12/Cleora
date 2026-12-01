@@ -14,6 +14,8 @@ import {
 import { formatBytes, cleanDisplayText } from '../lib/format/bytes';
 import { StorageRing, type StorageSegment } from '../components/charts/StorageRing';
 import { ConfirmActionModal } from '../components/common/ConfirmActionModal';
+import { InfoTip } from '../components/common/InfoTip';
+import { SafetyBadge } from '../components/common/SafetyBadge';
 import {
   HardDrive,
   Sparkles,
@@ -38,10 +40,15 @@ import {
   Square,
   Clock,
   Layers,
+  Compass,
+  FolderTree,
+  SlidersHorizontal,
 } from 'lucide-react';
 
 export const OverviewPage: React.FC = () => {
   const {
+    uiMode,
+    setUiMode,
     volumes,
     setVolumes,
     suggestions,
@@ -201,14 +208,14 @@ export const OverviewPage: React.FC = () => {
     const cleanLabel = cleanDisplayText(label);
     setConfirmModal({
       isOpen: true,
-      title: `Move and Symlink ${cleanLabel}`,
-      description: `Move ${sourcePath} to ${targetPath} and replace the original path with a transparent symbolic link?`,
+      title: `Move ${cleanLabel} to Another Drive`,
+      description: `Move ${sourcePath} to ${targetPath}? Cleora leaves an automatic shortcut behind so all your apps keep working normally.`,
       details: [
-        `Source: ${sourcePath}`,
-        `Destination: ${targetPath}`,
-        `Symbolic Link: ${sourcePath} to ${targetPath}`,
+        `From: ${sourcePath}`,
+        `To: ${targetPath}`,
+        `Shortcut: ${sourcePath} → ${targetPath}`,
       ],
-      confirmLabel: 'Move and Symlink Now',
+      confirmLabel: 'Move to Secondary Drive',
       onConfirm: async () => {
         setConfirmModal((prev) => ({ ...prev, isOpen: false }));
         setMovingSource(sourcePath);
@@ -238,10 +245,10 @@ export const OverviewPage: React.FC = () => {
     const cleanLabel = cleanDisplayText(label);
     setConfirmModal({
       isOpen: true,
-      title: `Undo Symlink Move for ${cleanLabel}`,
-      description: `Copy ${targetPath} back to ${symlinkPath} and remove the symbolic link?`,
+      title: `Move ${cleanLabel} Back to Original Drive`,
+      description: `Copy ${targetPath} back to ${symlinkPath} and remove the shortcut?`,
       details: [`Restore from: ${targetPath}`, `Restore to: ${symlinkPath}`],
-      confirmLabel: 'Restore Original Folder',
+      confirmLabel: 'Move Folder Back',
       onConfirm: async () => {
         setConfirmModal((prev) => ({ ...prev, isOpen: false }));
         setMovingSource(symlinkPath);
@@ -277,6 +284,308 @@ export const OverviewPage: React.FC = () => {
     (a, b) => a + b.size_bytes * Math.max(0, b.file_paths.length - 1),
     0
   );
+
+  const primaryVol =
+    volumes.find((v) => v.mount_point === '/') || volumes[0] || null;
+  const primaryUsedBytes = primaryVol
+    ? primaryVol.capacity_bytes - primaryVol.available_bytes
+    : 0;
+  const primaryUsedPct =
+    primaryVol && primaryVol.capacity_bytes > 0
+      ? Math.min(100, Math.round((primaryUsedBytes / primaryVol.capacity_bytes) * 100))
+      : 0;
+
+  if (uiMode === 'simple') {
+    return (
+      <div className="p-6 md:p-8 max-w-5xl mx-auto space-y-6 select-none">
+        {/* Friendly Header */}
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div>
+            <h1 className="text-2xl font-bold tracking-tight text-text">
+              Your Storage at a Glance
+            </h1>
+            <p className="text-sm text-text-muted mt-1">
+              Everything is checked locally on your computer. Nothing is deleted without your OK.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => loadData(true)}
+            disabled={loading}
+            className="flex items-center gap-1.5 px-3.5 py-2 rounded-card bg-surface border border-border hover:bg-surface-raised text-xs font-medium text-text transition-colors cursor-pointer"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin text-accent' : ''}`} />
+            <span>{loading ? 'Checking...' : 'Check Again'}</span>
+          </button>
+        </div>
+
+        {/* Live Action Outcome Banner */}
+        {actionBanner && (
+          <div
+            className={`p-4 rounded-card border flex items-start justify-between gap-4 text-xs ${
+              actionBanner.type === 'success'
+                ? 'bg-success/10 border-success/30 text-text'
+                : 'bg-warning/10 border-warning/30 text-text'
+            }`}
+          >
+            <div className="flex items-start gap-2.5 min-w-0">
+              {actionBanner.type === 'success' ? (
+                <CheckCircle2 className="w-4 h-4 text-success shrink-0 mt-0.5" />
+              ) : (
+                <AlertCircle className="w-4 h-4 text-warning shrink-0 mt-0.5" />
+              )}
+              <div className="space-y-1 min-w-0">
+                <div className="font-semibold">{actionBanner.title}</div>
+                <div className="text-text-muted text-[11px] whitespace-pre-wrap break-words">
+                  {actionBanner.detail}
+                </div>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setActionBanner(null)}
+              className="text-text-muted hover:text-text text-xs px-2 py-0.5 shrink-0 cursor-pointer"
+            >
+              Dismiss
+            </button>
+          </div>
+        )}
+
+        {/* Main Drive Health Card */}
+        {primaryVol && (
+          <div className="p-6 rounded-card bg-surface border border-border space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-input bg-accent/15 border border-accent/25 text-accent flex items-center justify-center shrink-0">
+                  <HardDrive className="w-5 h-5" />
+                </div>
+                <div>
+                  <div className="text-sm font-bold text-text">
+                    Main Drive ({cleanDisplayText(primaryVol.display_name)})
+                  </div>
+                  <div className="text-xs text-text-muted">
+                    <strong className="text-success">
+                      {formatBytes(primaryVol.available_bytes)} free
+                    </strong>{' '}
+                    of {formatBytes(primaryVol.capacity_bytes)}
+                  </div>
+                </div>
+              </div>
+              <span
+                className={`text-xs font-semibold px-2.5 py-1 rounded-md ${
+                  primaryUsedPct > 85
+                    ? 'bg-danger/15 text-danger'
+                    : primaryUsedPct > 70
+                    ? 'bg-warning/15 text-warning'
+                    : 'bg-success/15 text-success'
+                }`}
+              >
+                {primaryUsedPct > 85
+                  ? `Running low (${primaryUsedPct}% full)`
+                  : primaryUsedPct > 70
+                  ? `Getting full (${primaryUsedPct}% used)`
+                  : `Healthy (${primaryUsedPct}% used)`}
+              </span>
+            </div>
+
+            <div className="w-full h-2.5 rounded-full bg-surface-raised overflow-hidden">
+              <div
+                className={`h-full rounded-full transition-all ${
+                  primaryUsedPct > 85
+                    ? 'bg-danger'
+                    : primaryUsedPct > 70
+                    ? 'bg-warning'
+                    : 'bg-accent'
+                }`}
+                style={{ width: `${primaryUsedPct}%` }}
+              />
+            </div>
+          </div>
+        )}
+
+        {/* Primary 1-Click Safe Clean Hero */}
+        <div className="p-6 rounded-card bg-surface border border-accent/40 shadow-sm flex flex-wrap items-center justify-between gap-4">
+          <div className="flex items-start gap-3.5 min-w-0 flex-1">
+            <div className="w-11 h-11 rounded-card bg-accent/15 border border-accent/30 text-accent flex items-center justify-center shrink-0">
+              <Zap className="w-6 h-6" />
+            </div>
+            <div className="min-w-0 space-y-1">
+              <div className="flex items-center gap-2 flex-wrap">
+                <h2 className="text-base font-bold text-text">Quick Safe Clean</h2>
+                <SafetyBadge level="safe" />
+                <InfoTip
+                  title="What does Quick Safe Clean remove?"
+                  text="Only temporary browser, app, and package caches that your apps recreate automatically. Your documents, photos, and personal folders are never touched."
+                />
+              </div>
+              <p className="text-xs text-text-muted leading-relaxed">
+                {quickWinBytes > 0
+                  ? `We found ${formatBytes(quickWinBytes)} of temporary junk and caches you can clear safely right now.`
+                  : 'Your temporary caches look clean! Check the tools below to find big files, duplicates, or unused apps.'}
+              </p>
+            </div>
+          </div>
+
+          <div className="shrink-0">
+            {quickWinBytes > 0 ? (
+              <button
+                type="button"
+                disabled={runningActionId !== null}
+                onClick={handleRunQuickWins}
+                className="flex items-center gap-2 px-5 py-2.5 rounded-input bg-accent text-accent-contrast text-xs font-bold shadow-sm hover:opacity-90 transition-opacity disabled:opacity-50 cursor-pointer"
+              >
+                {runningActionId === 'quick-wins-batch' ? (
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                ) : (
+                  <Sparkles className="w-4 h-4" />
+                )}
+                <span>Free Up {formatBytes(quickWinBytes)}</span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setActiveView('recommendations')}
+                className="flex items-center gap-1.5 px-4 py-2.5 rounded-input bg-surface-raised border border-border hover:bg-border text-xs font-semibold text-text transition-colors cursor-pointer"
+              >
+                <span>Open Clean Up</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
+        </div>
+
+        {/* Plain-English Goal Launcher */}
+        <div className="space-y-3">
+          <h2 className="text-sm font-bold text-text">What would you like to do?</h2>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <button
+              type="button"
+              onClick={() => setActiveView('recommendations')}
+              className="text-left p-5 rounded-card bg-surface border border-border hover:border-accent/40 transition-all space-y-2 cursor-pointer group"
+            >
+              <div className="flex items-center justify-between">
+                <div className="w-9 h-9 rounded-input bg-accent/15 text-accent flex items-center justify-center">
+                  <Sparkles className="w-4 h-4" />
+                </div>
+                <ArrowRight className="w-4 h-4 text-text-muted group-hover:text-accent transition-colors" />
+              </div>
+              <div className="text-sm font-bold text-text">Clean Up Junk &amp; Caches</div>
+              <p className="text-xs text-text-muted leading-relaxed">
+                Review temporary caches, big downloads, and safe one-click cleanups.
+              </p>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setActiveView('explorer')}
+              className="text-left p-5 rounded-card bg-surface border border-border hover:border-accent/40 transition-all space-y-2 cursor-pointer group"
+            >
+              <div className="flex items-center justify-between">
+                <div className="w-9 h-9 rounded-input bg-accent/15 text-accent flex items-center justify-center">
+                  <FolderTree className="w-4 h-4" />
+                </div>
+                <ArrowRight className="w-4 h-4 text-text-muted group-hover:text-accent transition-colors" />
+              </div>
+              <div className="text-sm font-bold text-text">See What&apos;s Taking Up Space</div>
+              <p className="text-xs text-text-muted leading-relaxed">
+                Visual map of your biggest folders, old files, and file types.
+              </p>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setActiveView('duplicates')}
+              className="text-left p-5 rounded-card bg-surface border border-border hover:border-accent/40 transition-all space-y-2 cursor-pointer group"
+            >
+              <div className="flex items-center justify-between">
+                <div className="w-9 h-9 rounded-input bg-accent/15 text-accent flex items-center justify-center">
+                  <Copy className="w-4 h-4" />
+                </div>
+                <div className="flex items-center gap-2">
+                  {duplicatesBytes > 0 && (
+                    <span className="text-[11px] font-semibold px-2 py-0.5 rounded-md bg-warning/15 text-warning">
+                      {formatBytes(duplicatesBytes)}
+                    </span>
+                  )}
+                  <ArrowRight className="w-4 h-4 text-text-muted group-hover:text-accent transition-colors" />
+                </div>
+              </div>
+              <div className="text-sm font-bold text-text">Remove Duplicate Files</div>
+              <p className="text-xs text-text-muted leading-relaxed">
+                Find 100% identical copies of photos, videos, and documents.
+              </p>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setActiveView('applications')}
+              className="text-left p-5 rounded-card bg-surface border border-border hover:border-accent/40 transition-all space-y-2 cursor-pointer group"
+            >
+              <div className="flex items-center justify-between">
+                <div className="w-9 h-9 rounded-input bg-accent/15 text-accent flex items-center justify-center">
+                  <Layers className="w-4 h-4" />
+                </div>
+                <div className="flex items-center gap-2">
+                  {installedSoftware.length > 0 && (
+                    <span className="text-[11px] font-semibold px-2 py-0.5 rounded-md bg-surface-raised border border-border text-text-muted">
+                      {installedSoftware.length} apps
+                    </span>
+                  )}
+                  <ArrowRight className="w-4 h-4 text-text-muted group-hover:text-accent transition-colors" />
+                </div>
+              </div>
+              <div className="text-sm font-bold text-text">Uninstall Apps Completely</div>
+              <p className="text-xs text-text-muted leading-relaxed">
+                Remove unused apps along with the hidden leftover folders they leave behind.
+              </p>
+            </button>
+          </div>
+        </div>
+
+        {/* Optional Second-Drive Tip + Pro Switch */}
+        <div className="p-4 rounded-card bg-surface border border-border flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5 text-xs text-text-muted">
+            <SlidersHorizontal className="w-4 h-4 text-accent shrink-0" />
+            <span>
+              Want detailed drive stats, Developer Caches, or Move to Another Drive?
+            </span>
+          </div>
+          <div className="flex items-center gap-2">
+            {volumes.length > 1 && (
+              <button
+                type="button"
+                onClick={() => {
+                  setUiMode('pro');
+                  setActiveView('drive_advisor');
+                }}
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-input bg-surface-raised border border-border hover:bg-border text-xs font-medium text-text cursor-pointer"
+              >
+                <Compass className="w-3.5 h-3.5 text-accent" />
+                <span>Move to Another Drive</span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => setUiMode('pro')}
+              className="px-3 py-1.5 rounded-input bg-accent/15 border border-accent/30 text-accent text-xs font-semibold hover:bg-accent/25 transition-colors cursor-pointer"
+            >
+              Switch to Pro Tools
+            </button>
+          </div>
+        </div>
+
+        <ConfirmActionModal
+          isOpen={confirmModal.isOpen}
+          title={confirmModal.title}
+          description={confirmModal.description}
+          details={confirmModal.details}
+          confirmLabel={confirmModal.confirmLabel}
+          onClose={() => setConfirmModal((prev) => ({ ...prev, isOpen: false }))}
+          onConfirm={confirmModal.onConfirm}
+        />
+      </div>
+    );
+  }
 
   return (
     <div className="p-6 md:p-8 max-w-6xl mx-auto space-y-8 select-none">
@@ -815,7 +1124,7 @@ export const OverviewPage: React.FC = () => {
                       ) : (
                         <FolderSymlink className="w-3.5 h-3.5" />
                       )}
-                      <span>{isMoving ? 'Moving and Verifying...' : 'Move and Symlink Now'}</span>
+                      <span>{isMoving ? 'Moving and Verifying...' : 'Move to Secondary Drive'}</span>
                     </button>
                   </div>
                 </div>
@@ -832,7 +1141,7 @@ export const OverviewPage: React.FC = () => {
                   <div className="space-y-1.5">
                     <div className="flex items-center justify-between">
                       <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-md bg-success/15 text-success">
-                        Active Symlink Offload
+                        Moved to Secondary Drive
                       </span>
                       <span className="text-xs font-bold text-text">
                         {formatBytes(sym.size_bytes)}
@@ -842,7 +1151,7 @@ export const OverviewPage: React.FC = () => {
                       {cleanDisplayText(sym.title)}
                     </h3>
                     <p className="text-[11px] font-mono text-text-muted break-all">
-                      {sym.symlink_path} linked to {sym.target_path}
+                      {sym.symlink_path} → {sym.target_path}
                     </p>
                   </div>
 
@@ -860,7 +1169,7 @@ export const OverviewPage: React.FC = () => {
                       ) : (
                         <RotateCcw className="w-3.5 h-3.5 text-accent" />
                       )}
-                      <span>{isRestoring ? 'Restoring...' : 'Undo Symlink Move'}</span>
+                      <span>{isRestoring ? 'Moving Back...' : 'Move Back to Main Drive'}</span>
                     </button>
                   </div>
                 </div>
@@ -903,7 +1212,7 @@ export const OverviewPage: React.FC = () => {
               },
               {
                 id: 'quick-wins',
-                label: 'Immediate System and Tool Caches',
+                label: 'Safe Temporary Caches',
                 value: quickWinBytes,
                 color: 'oklch(0.66 0.17 152)',
               },
@@ -926,11 +1235,11 @@ export const OverviewPage: React.FC = () => {
         </div>
       )}
 
-      {/* Mounted Drives & Partitions */}
+      {/* Your Drives */}
       <div className="space-y-3">
         <div className="flex items-center justify-between">
-          <h2 className="text-sm font-semibold text-text">Mounted Drives and Partitions</h2>
-          <span className="text-xs text-text-muted">{volumes.length} mounted</span>
+          <h2 className="text-sm font-semibold text-text">Your Drives</h2>
+          <span className="text-xs text-text-muted">{volumes.length} connected</span>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">

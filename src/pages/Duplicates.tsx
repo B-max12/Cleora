@@ -240,7 +240,7 @@ export const DuplicatesPage: React.FC = () => {
               Approximate Similar Files ({similarGroups.length})
             </h2>
             <p className="text-xs text-text-muted mt-0.5">
-              These are filename and version matches, not cryptographic BLAKE3 matches. Always inspect before removing.
+              These files have similar names or versions — they may not be 100% identical. Always check before removing.
             </p>
           </div>
           <div className="space-y-3">

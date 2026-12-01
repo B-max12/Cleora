@@ -190,7 +190,7 @@ export const AnalyzePage: React.FC = () => {
               <span>Full Scan and Duplicates</span>
             </div>
             <p className="text-xs text-text-muted">
-              Finds all developer caches plus exact duplicate files 100 KB and larger verified with BLAKE3.
+              Finds temporary caches plus 100% identical duplicate files (100 KB and larger) verified byte-for-byte.
             </p>
           </div>
 

@@ -200,7 +200,7 @@ export const ApplicationsPage: React.FC = () => {
               onClick={() => setActiveView('review_plan')}
               className="flex items-center gap-1.5 px-3.5 py-2 rounded-card bg-accent text-accent-contrast text-xs font-semibold shadow-sm hover:opacity-90 cursor-pointer"
             >
-              <span>Review Trash Plan ({selectedPlanItems.length})</span>
+              <span>Review &amp; Clean ({selectedPlanItems.length})</span>
               <ArrowRight className="w-3.5 h-3.5" />
             </button>
           )}

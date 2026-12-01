@@ -34,9 +34,39 @@ export type AppView =
   | 'settings'
   | 'help';
 
+export type UiMode = 'simple' | 'pro';
+
+const UI_MODE_STORAGE_KEY = 'cleora_ui_mode';
+const ONBOARDING_STORAGE_KEY = 'cleora_onboarding_done';
+
+function loadInitialUiMode(): UiMode {
+  try {
+    const saved = localStorage.getItem(UI_MODE_STORAGE_KEY);
+    if (saved === 'pro' || saved === 'simple') return saved;
+  } catch {
+    // ignore storage errors
+  }
+  return 'simple';
+}
+
+function loadInitialOnboardingDone(): boolean {
+  try {
+    return localStorage.getItem(ONBOARDING_STORAGE_KEY) === 'true';
+  } catch {
+    return false;
+  }
+}
+
 interface AppStore {
   activeView: AppView;
   setActiveView: (view: AppView) => void;
+
+  uiMode: UiMode;
+  setUiMode: (mode: UiMode) => void;
+
+  hasCompletedOnboarding: boolean;
+  completeOnboarding: (mode?: UiMode) => void;
+  reopenOnboarding: () => void;
 
   theme: 'dark' | 'light';
   setTheme: (theme: 'dark' | 'light') => void;
@@ -85,9 +115,39 @@ interface AppStore {
   setExecutionSummary: (s: CleanupExecutionSummary | null) => void;
 }
 
+const initialOnboardingDone = loadInitialOnboardingDone();
+
 export const useAppStore = create<AppStore>((set) => ({
-  activeView: 'overview',
+  activeView: initialOnboardingDone ? 'overview' : 'onboarding',
   setActiveView: (view) => set({ activeView: view }),
+
+  uiMode: loadInitialUiMode(),
+  setUiMode: (uiMode) => {
+    try {
+      localStorage.setItem(UI_MODE_STORAGE_KEY, uiMode);
+    } catch {
+      // ignore
+    }
+    set({ uiMode });
+  },
+
+  hasCompletedOnboarding: initialOnboardingDone,
+  completeOnboarding: (mode) => {
+    try {
+      localStorage.setItem(ONBOARDING_STORAGE_KEY, 'true');
+      if (mode) {
+        localStorage.setItem(UI_MODE_STORAGE_KEY, mode);
+      }
+    } catch {
+      // ignore
+    }
+    set((state) => ({
+      hasCompletedOnboarding: true,
+      uiMode: mode ?? state.uiMode,
+      activeView: 'overview',
+    }));
+  },
+  reopenOnboarding: () => set({ activeView: 'onboarding' }),
 
   theme: 'dark',
   setTheme: (theme) => {

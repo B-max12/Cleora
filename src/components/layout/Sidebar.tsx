@@ -15,6 +15,7 @@ import {
   Code2,
   FileBarChart,
   Lock,
+  SlidersHorizontal,
 } from 'lucide-react';
 
 interface NavItem {
@@ -28,6 +29,8 @@ export const Sidebar: React.FC = () => {
   const {
     activeView,
     setActiveView,
+    uiMode,
+    setUiMode,
     suggestions,
     duplicates,
     selectedPlanItems,
@@ -40,39 +43,46 @@ export const Sidebar: React.FC = () => {
       (h) => h.tier === 'immediate' || h.tier === 'medium_term'
     ).length || 0;
 
-  const primaryItems: NavItem[] = [
-    { id: 'overview', label: 'Home and Audit', icon: LayoutDashboard },
-    { id: 'drive_advisor', label: 'Smart Drive Advisor', icon: Compass },
+  const coreItems: NavItem[] = [
+    { id: 'overview', label: 'Home', icon: LayoutDashboard },
     {
       id: 'recommendations',
-      label: 'Clean Up Hub',
+      label: 'Clean Up',
       icon: Sparkles,
       badge: actionableHogs + suggestions.length,
     },
+    { id: 'explorer', label: 'Storage Map', icon: FolderTree },
+    { id: 'duplicates', label: 'Duplicates', icon: Copy, badge: duplicates.length },
     {
       id: 'applications',
       label: 'Installed Apps',
       icon: Layers,
       badge: installedSoftware.length,
     },
-    { id: 'explorer', label: 'Storage Map', icon: FolderTree },
-    { id: 'duplicates', label: 'Duplicate Files', icon: Copy, badge: duplicates.length },
-    { id: 'developer', label: 'Developer Toolbox', icon: Code2 },
-    { id: 'system_health', label: 'System Health', icon: Activity },
+    { id: 'recovery', label: 'Undo & History', icon: RotateCcw },
   ];
 
-  const utilityItems: NavItem[] = [
-    {
-      id: 'review_plan',
-      label: 'Review Trash Plan',
-      icon: ClipboardCheck,
-      badge: selectedPlanItems.length,
-    },
-    { id: 'recovery', label: 'Restore and History', icon: RotateCcw },
-    { id: 'privacy', label: 'Privacy Center', icon: Lock },
-    { id: 'reports', label: 'Reports Center', icon: FileBarChart },
-    { id: 'settings', label: 'Settings and Schedule', icon: Settings },
-    { id: 'help', label: 'Help and Guide', icon: HelpCircle },
+  const proItems: NavItem[] = [
+    { id: 'drive_advisor', label: 'Move to Another Drive', icon: Compass },
+    { id: 'developer', label: 'Developer Caches', icon: Code2 },
+    { id: 'system_health', label: 'System Health', icon: Activity },
+    { id: 'privacy', label: 'Privacy & Safety', icon: Lock },
+    { id: 'reports', label: 'Reports', icon: FileBarChart },
+  ];
+
+  const systemItems: NavItem[] = [
+    ...(selectedPlanItems.length > 0
+      ? [
+          {
+            id: 'review_plan' as AppView,
+            label: 'Selected to Clean',
+            icon: ClipboardCheck,
+            badge: selectedPlanItems.length,
+          },
+        ]
+      : []),
+    { id: 'settings', label: 'Settings', icon: Settings },
+    { id: 'help', label: 'Help & Guide', icon: HelpCircle },
   ];
 
   const renderNavButton = (item: NavItem) => {
@@ -132,25 +142,80 @@ export const Sidebar: React.FC = () => {
             </span>
           </div>
           <p className="text-[11px] text-text-muted leading-none mt-0.5 truncate">
-            See what fills your disk
+            Free up space safely
           </p>
         </div>
       </div>
 
+      {/* Simple / Pro Mode Switcher */}
+      <div className="px-3 pt-3 pb-1">
+        <div
+          className="grid grid-cols-2 p-1 rounded-input bg-surface-raised border border-border text-[11px] font-semibold"
+          role="group"
+          aria-label="Interface Mode"
+        >
+          <button
+            type="button"
+            onClick={() => setUiMode('simple')}
+            className={`py-1 rounded-md transition-colors cursor-pointer ${
+              uiMode === 'simple'
+                ? 'bg-accent text-accent-contrast shadow-sm'
+                : 'text-text-muted hover:text-text'
+            }`}
+          >
+            Simple
+          </button>
+          <button
+            type="button"
+            onClick={() => setUiMode('pro')}
+            className={`py-1 rounded-md transition-colors cursor-pointer ${
+              uiMode === 'pro'
+                ? 'bg-accent text-accent-contrast shadow-sm'
+                : 'text-text-muted hover:text-text'
+            }`}
+          >
+            Pro Tools
+          </button>
+        </div>
+      </div>
+
       {/* Nav List */}
-      <nav className="flex-1 px-3 py-4 space-y-5 overflow-y-auto">
+      <nav className="flex-1 px-3 py-3 space-y-5 overflow-y-auto">
         <div className="space-y-1">
           <div className="text-[10px] font-bold text-text-muted uppercase tracking-wider px-3 mb-1.5">
-            Storage Advisor
+            Essentials
           </div>
-          {primaryItems.map(renderNavButton)}
+          {coreItems.map(renderNavButton)}
         </div>
+
+        {uiMode === 'pro' ? (
+          <div className="space-y-1">
+            <div className="text-[10px] font-bold text-text-muted uppercase tracking-wider px-3 mb-1.5">
+              Power &amp; Developer
+            </div>
+            {proItems.map(renderNavButton)}
+          </div>
+        ) : (
+          <div className="px-1">
+            <button
+              type="button"
+              onClick={() => setUiMode('pro')}
+              className="w-full flex items-center justify-between px-3 py-2 rounded-input border border-dashed border-border text-[11px] text-text-muted hover:text-text hover:border-accent/40 hover:bg-surface-raised/60 transition-colors cursor-pointer"
+            >
+              <span className="flex items-center gap-2">
+                <SlidersHorizontal className="w-3.5 h-3.5 text-accent" />
+                <span>More Tools (5)</span>
+              </span>
+              <span className="text-[10px] font-semibold text-accent">Pro</span>
+            </button>
+          </div>
+        )}
 
         <div className="space-y-1">
           <div className="text-[10px] font-bold text-text-muted uppercase tracking-wider px-3 mb-1.5">
-            Safety and System
+            App
           </div>
-          {utilityItems.map(renderNavButton)}
+          {systemItems.map(renderNavButton)}
         </div>
       </nav>
 
@@ -159,9 +224,9 @@ export const Sidebar: React.FC = () => {
         <div className="p-2.5 rounded-input bg-surface-raised border border-border/70 text-[11px] text-text-muted flex flex-col gap-1">
           <div className="flex items-center gap-1.5 text-success font-medium text-[11px]">
             <span className="w-1.5 h-1.5 rounded-full bg-success"></span>
-            Offline and Safe
+            100% Offline &amp; Safe
           </div>
-          <span>100% local scan. Protected Git and OS files.</span>
+          <span>Everything stays on your PC. Important files are protected.</span>
         </div>
       </div>
     </aside>

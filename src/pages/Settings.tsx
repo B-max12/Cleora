@@ -16,10 +16,12 @@ import {
   Sparkles,
   Loader2,
   BellRing,
+  SlidersHorizontal,
+  PlayCircle,
 } from 'lucide-react';
 
 export const SettingsPage: React.FC = () => {
-  const { theme, toggleTheme } = useAppStore();
+  const { theme, toggleTheme, uiMode, setUiMode, reopenOnboarding } = useAppStore();
   const [schedule, setSchedule] = useState<ScheduleSettings>({
     enabled: false,
     frequency_days: 7,
@@ -66,6 +68,64 @@ export const SettingsPage: React.FC = () => {
       </div>
 
       <div className="space-y-6">
+        {/* Interface Mode & Welcome Guide */}
+        <div className="p-6 rounded-card bg-surface border border-border space-y-4">
+          <div className="flex flex-wrap items-start justify-between gap-4">
+            <div className="flex items-start gap-3">
+              <div className="w-9 h-9 rounded-input bg-accent/15 text-accent flex items-center justify-center shrink-0">
+                <SlidersHorizontal className="w-5 h-5" />
+              </div>
+              <div>
+                <h3 className="text-sm font-bold text-text">
+                  Interface Mode
+                </h3>
+                <p className="text-xs text-text-muted mt-0.5">
+                  Choose <strong>Simple</strong> for an uncluttered everyday experience, or <strong>Pro Tools</strong> to unlock Developer Caches, Drive Advisor, System Health, Privacy, and Reports.
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => setUiMode('simple')}
+                className={`px-3 py-1.5 rounded-input text-xs font-semibold border transition-colors cursor-pointer ${
+                  uiMode === 'simple'
+                    ? 'bg-accent text-accent-contrast border-accent'
+                    : 'bg-surface-raised text-text-muted border-border hover:text-text'
+                }`}
+              >
+                Simple
+              </button>
+              <button
+                type="button"
+                onClick={() => setUiMode('pro')}
+                className={`px-3 py-1.5 rounded-input text-xs font-semibold border transition-colors cursor-pointer ${
+                  uiMode === 'pro'
+                    ? 'bg-accent text-accent-contrast border-accent'
+                    : 'bg-surface-raised text-text-muted border-border hover:text-text'
+                }`}
+              >
+                Pro Tools
+              </button>
+            </div>
+          </div>
+
+          <div className="pt-3 border-t border-border flex items-center justify-between text-xs">
+            <span className="text-text-muted">
+              Want a quick refresher on how Cleora works?
+            </span>
+            <button
+              type="button"
+              onClick={reopenOnboarding}
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-input bg-surface-raised border border-border hover:bg-border text-xs font-medium text-text transition-colors cursor-pointer"
+            >
+              <PlayCircle className="w-3.5 h-3.5 text-accent" />
+              <span>Replay Welcome Guide</span>
+            </button>
+          </div>
+        </div>
+
         {/* Scheduled Weekly Cleanup */}
         <div className="p-6 rounded-card bg-surface border border-border space-y-4">
           <div className="flex items-start justify-between gap-4">
