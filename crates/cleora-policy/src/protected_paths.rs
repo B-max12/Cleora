@@ -143,11 +143,7 @@ impl ProtectedPathEngine {
             }
         }
 
-        if lower.contains("/library/keychains") {
-            return true;
-        }
-
-        false
+        lower.contains("/library/keychains")
     }
 }
 

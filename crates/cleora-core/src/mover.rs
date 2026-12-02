@@ -178,7 +178,7 @@ impl DriveMover {
         }
 
         // Remove symlink and rename staging_dir into symlink_path
-        fs::remove_file(symlink_path)
+        Self::remove_dir_symlink(symlink_path)
             .map_err(|e| format!("Failed to remove symlink '{}': {e}", symlink_path.display()))?;
 
         if let Err(e) = fs::rename(&staging_dir, symlink_path) {
@@ -254,6 +254,16 @@ impl DriveMover {
     #[cfg(windows)]
     fn create_dir_symlink(target: &Path, link_path: &Path) -> std::io::Result<()> {
         std::os::windows::fs::symlink_dir(target, link_path)
+    }
+
+    #[cfg(unix)]
+    fn remove_dir_symlink(link_path: &Path) -> std::io::Result<()> {
+        fs::remove_file(link_path)
+    }
+
+    #[cfg(windows)]
+    fn remove_dir_symlink(link_path: &Path) -> std::io::Result<()> {
+        fs::remove_dir(link_path)
     }
 
     pub fn xdg_key_for_folder_name(name: &str) -> Option<&'static str> {
