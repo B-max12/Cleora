@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="logo.png" alt="Cleora Logo" width="112" />
+  <img src="https://github.com/B-max12/Cleora/blob/e865ebe6f687e591cb2ef50bc112237cbe3536b5/public/icon.png" alt="Cleora Logo" width="112" />
 </p>
 
 <h1 align="center">Cleora</h1>
