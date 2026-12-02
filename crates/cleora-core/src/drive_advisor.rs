@@ -392,6 +392,7 @@ impl SmartDriveAdvisor {
         volumes: &[VolumeInfo],
         system_mount: &str,
     ) -> Vec<KnownUserFolder> {
+        #[cfg_attr(not(target_os = "linux"), allow(unused_mut))]
         let mut xdg_overrides: HashMap<String, PathBuf> = HashMap::new();
         #[cfg(target_os = "linux")]
         {
