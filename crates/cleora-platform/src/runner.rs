@@ -489,13 +489,13 @@ impl ToolRunner {
             "empty-trash" => {
                 #[cfg(target_os = "windows")]
                 {
-                    return Self::run_command_with_target_dir(
+                    Self::run_command_with_target_dir(
                         action_id,
                         "powershell -NoProfile -Command Clear-RecycleBin -Force",
                         "powershell",
                         &["-NoProfile", "-Command", "Clear-RecycleBin -Force"],
                         None,
-                    );
+                    )
                 }
                 #[cfg(target_os = "macos")]
                 {
@@ -516,14 +516,14 @@ impl ToolRunner {
                         }
                     }
                     let after_trash_bytes = Self::estimate_dir_bytes(&trash_root);
-                    return Ok(ToolExecutionResult {
+                    Ok(ToolExecutionResult {
                         action_id: action_id.to_string(),
                         command_display: "Empty ~/.Trash".to_string(),
                         succeeded: true,
                         stdout: format!("Emptied {removed_count} entries from macOS Trash."),
                         stderr: String::new(),
                         bytes_freed: before_trash_bytes.saturating_sub(after_trash_bytes),
-                    });
+                    })
                 }
                 #[cfg(not(any(target_os = "windows", target_os = "macos")))]
                 {

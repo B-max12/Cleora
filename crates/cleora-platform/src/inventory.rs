@@ -1,6 +1,8 @@
 use crate::runner::ToolRunner;
 use serde::{Deserialize, Serialize};
-use std::collections::{HashMap, HashSet};
+#[cfg(target_os = "linux")]
+use std::collections::HashMap;
+use std::collections::HashSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -33,6 +35,7 @@ pub struct InstalledSoftware {
     pub uninstall_steps: Vec<String>,
 }
 
+#[cfg(target_os = "linux")]
 #[derive(Debug, Clone)]
 struct SystemPkgMeta {
     version: String,
@@ -752,7 +755,7 @@ impl SoftwareInventoryProvider {
             }
         }
 
-        apps.sort_by(|a, b| b.total_footprint_bytes.cmp(&a.total_footprint_bytes));
+        apps.sort_by_key(|a| std::cmp::Reverse(a.total_footprint_bytes));
         apps
     }
 
@@ -851,7 +854,7 @@ impl SoftwareInventoryProvider {
             }
         }
 
-        apps.sort_by(|a, b| b.total_footprint_bytes.cmp(&a.total_footprint_bytes));
+        apps.sort_by_key(|a| std::cmp::Reverse(a.total_footprint_bytes));
         apps
     }
 
