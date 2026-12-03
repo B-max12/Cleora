@@ -302,12 +302,12 @@ export const SettingsPage: React.FC = () => {
               className="w-10 h-10 rounded-card object-contain shrink-0"
             />
             <div>
-              <div className="font-bold text-text text-sm">Cleora v0.1.0</div>
+              <div className="font-bold text-text text-sm">Cleora v0.2.0</div>
               <div className="text-[11px] text-text-muted">Storage Advisor and Safe Cleanup Engine</div>
             </div>
           </div>
           <p>
-            <strong>Version:</strong> v0.1.0
+            <strong>Version:</strong> v0.2.0
           </p>
           <p>
             <strong>Developer:</strong> Aur Labs

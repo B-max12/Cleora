@@ -24,7 +24,7 @@ pub fn run() {
 
             let mut tray_builder = TrayIconBuilder::with_id("cleora-tray")
                 .menu(&menu)
-                .tooltip("Cleora v0.1.0")
+                .tooltip("Cleora v0.2.0")
                 .on_menu_event(|app, event| match event.id.as_ref() {
                     "show" => {
                         if let Some(window) = app.get_webview_window("main") {

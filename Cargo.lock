@@ -405,7 +405,7 @@ dependencies = [
 
 [[package]]
 name = "cleora"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "chrono",
  "cleora-core",
@@ -427,7 +427,7 @@ dependencies = [
 
 [[package]]
 name = "cleora-core"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "blake3",
  "chrono",
@@ -447,7 +447,7 @@ dependencies = [
 
 [[package]]
 name = "cleora-db"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "chrono",
  "rusqlite",
@@ -461,7 +461,7 @@ dependencies = [
 
 [[package]]
 name = "cleora-platform"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "chrono",
  "libc",
@@ -477,7 +477,7 @@ dependencies = [
 
 [[package]]
 name = "cleora-policy"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "proptest",
  "serde",
@@ -489,7 +489,7 @@ dependencies = [
 
 [[package]]
 name = "cleora-test-fixtures"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "proptest",
  "tempfile",

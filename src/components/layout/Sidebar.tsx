@@ -138,7 +138,7 @@ export const Sidebar: React.FC = () => {
           <div className="flex items-center gap-1.5">
             <h1 className="font-bold text-sm tracking-tight text-text">Cleora</h1>
             <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded-md bg-accent/10 text-accent whitespace-nowrap shrink-0">
-              v0.1.0
+              v0.2.0
             </span>
           </div>
           <p className="text-[11px] text-text-muted leading-none mt-0.5 truncate">

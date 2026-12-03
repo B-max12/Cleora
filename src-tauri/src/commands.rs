@@ -53,7 +53,7 @@ pub fn get_system_overview(_state: State<'_, AppState>) -> SystemOverview {
     let home_dir = SpaceHogAdvisor::home_dir().to_string_lossy().to_string();
     SystemOverview {
         app_name: "Cleora".into(),
-        app_version: "0.1.0".into(),
+        app_version: "0.2.0".into(),
         os_name: std::env::consts::OS.to_string(),
         detected_os_label: ToolRunner::detect_os_label(),
         detected_package_managers: ToolRunner::detect_package_managers(),
