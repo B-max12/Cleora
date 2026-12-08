@@ -10,7 +10,7 @@ members = [
 resolver = "2"
 
 [workspace.package]
-version = "0.2.0"
+version = "0.3.0"
 edition = "2024"
 license = "MIT OR Apache-2.0"
 authors = ["Aur Labs <dev@aurlabs.internal>"]
@@ -25,6 +25,12 @@ tokio = { version = "1.43", features = ["full"] }
 rusqlite = { version = "0.33", features = ["bundled"] }
 blake3 = "1.5"
 walkdir = "2.5"
+jwalk = "0.8"
+zstd = "0.13"
+tar = "0.4"
+trash = "5.2"
+base64 = "0.22"
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp", "bmp", "gif"] }
 chrono = { version = "0.4", features = ["serde"] }
 uuid = { version = "1.15", features = ["v4", "serde"] }
 tauri = { version = "2.2", features = ["tray-icon"] }

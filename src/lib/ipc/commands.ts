@@ -3,14 +3,25 @@ import type {
   AllowlistedActionSpec,
   CleanupExecutionSummary,
   CleanupPlan,
+  CompressionResult,
+  CompressionScanReport,
+  CustomLockRecord,
+  DedupLinkResult,
+  DeepForensicsReport,
   DevEnvironmentItem,
   DuplicateGroup,
+  ExternalDriveCatalogRecord,
+  FileQuickPreview,
   FolderComparisonReport,
+  FreezableProject,
+  FreezeResult,
+  FrozenProjectRecord,
   HistoryData,
   InstalledSoftware,
   JournalEntry,
   LowDiskAlert,
   MoveResult,
+  PerceptualPhotoGroup,
   PlanItem,
   PrivacyAuditReport,
   ScanResult,
@@ -24,6 +35,7 @@ import type {
   SystemAuditReport,
   SystemHealthReport,
   SystemOverview,
+  ThawResult,
   ToolExecutionResult,
   VolumeInfo,
 } from './types';
@@ -35,7 +47,7 @@ export async function apiGetSystemOverview(): Promise<SystemOverview> {
   if (!isTauri) {
     return {
       app_name: 'Cleora',
-      app_version: '0.2.0',
+      app_version: '0.3.0',
       os_name: 'linux',
       detected_os_label: 'Linux',
       detected_package_managers: ['Pacman', 'Flatpak'],
@@ -720,4 +732,319 @@ export async function apiRecordAndListStorageSnapshots(): Promise<StorageSnapsho
     return [];
   }
   return await invoke<StorageSnapshotRecord[]>('record_and_list_storage_snapshots');
+}
+
+export async function apiScanCompressibleFiles(
+  path: string,
+  minSizeMb = 1
+): Promise<CompressionScanReport> {
+  if (!isTauri) {
+    return {
+      scanned_root: path || '/home/user',
+      total_files_checked: 24,
+      skipped_incompressible_count: 18,
+      total_candidate_bytes: 5_840_000_000,
+      total_estimated_savings_bytes: 4_120_000_000,
+      os_transparent_supported: true,
+      os_transparent_label: 'Linux Btrfs Transparent Zstd',
+      candidates: [
+        {
+          path: '/home/user/Backups/production_dump.sql',
+          name: 'production_dump.sql',
+          extension: 'sql',
+          size_bytes: 3_400_000_000,
+          entropy_bits_per_byte: 3.42,
+          estimated_savings_bytes: 2_680_000_000,
+          estimated_savings_pct: 79,
+          sparse_zero_bytes: 0,
+          recommended_method: 'zst_archive',
+          explanation:
+            'Low entropy (3.42/8.0 bits/byte) — Zstandard can shrink this file by ~79% with 100% BLAKE3-verified bit-exact recovery.',
+          is_dir: false,
+        },
+        {
+          path: '/home/user/VMs/ubuntu-dev.qcow2',
+          name: 'ubuntu-dev.qcow2',
+          extension: 'qcow2',
+          size_bytes: 2_440_000_000,
+          entropy_bits_per_byte: 2.15,
+          estimated_savings_bytes: 1_440_000_000,
+          estimated_savings_pct: 59,
+          sparse_zero_bytes: 1_440_000_000,
+          recommended_method: 'sparse_punch',
+          explanation:
+            'Virtual disk image contains empty zero blocks that can be reclaimed in-place without changing a single byte.',
+          is_dir: false,
+        },
+      ],
+    };
+  }
+  return await invoke<CompressionScanReport>('scan_compressible_files', {
+    path,
+    minSizeMb,
+  });
+}
+
+export async function apiCompressFileLossless(
+  path: string,
+  method: string,
+  level = 6
+): Promise<CompressionResult> {
+  if (!isTauri) {
+    return {
+      original_path: path,
+      output_path: method === 'zst_archive' ? `${path}.zst` : path,
+      method,
+      original_bytes: 3_400_000_000,
+      compressed_bytes: 720_000_000,
+      bytes_saved: 2_680_000_000,
+      verified_blake3: '9f8e7d6c5b4a3210fedcba9876543210',
+      original_trashed: method === 'zst_archive',
+      note: '100% lossless BLAKE3-verified compression complete.',
+    };
+  }
+  return await invoke<CompressionResult>('compress_file_lossless', {
+    path,
+    method,
+    level,
+  });
+}
+
+export async function apiDecompressFileLossless(
+  zstPath: string
+): Promise<CompressionResult> {
+  if (!isTauri) {
+    return {
+      original_path: zstPath,
+      output_path: zstPath.replace(/\.zst$/, ''),
+      method: 'decompress_zst',
+      original_bytes: 720_000_000,
+      compressed_bytes: 3_400_000_000,
+      bytes_saved: 0,
+      verified_blake3: '9f8e7d6c5b4a3210fedcba9876543210',
+      original_trashed: true,
+      note: 'Restored bit-for-bit to original uncompressed form.',
+    };
+  }
+  return await invoke<CompressionResult>('decompress_file_lossless', { zstPath });
+}
+
+export async function apiDeduplicateKeepBoth(
+  primaryPath: string,
+  duplicatePath: string,
+  allowHardlink = true
+): Promise<DedupLinkResult> {
+  if (!isTauri) {
+    return {
+      primary_path: primaryPath,
+      duplicate_path: duplicatePath,
+      mode: 'cow_reflink',
+      bytes_saved: 52_428_800,
+      verified_blake3: 'a8f5f167f44f4964e6c998dee827110c',
+      note: 'Replaced duplicate with a Copy-on-Write Reflink: both paths remain usable while sharing disk blocks.',
+    };
+  }
+  return await invoke<DedupLinkResult>('deduplicate_keep_both', {
+    primaryPath,
+    duplicatePath,
+    allowHardlink,
+  });
+}
+
+export async function apiDiscoverFreezableProjects(
+  rootPath?: string
+): Promise<FreezableProject[]> {
+  if (!isTauri) {
+    return [
+      {
+        name: 'legacy-dashboard-2024',
+        path: '/home/user/Projects/legacy-dashboard-2024',
+        ecosystem: 'Node.js / JS',
+        total_bytes: 1_850_000_000,
+        strippable_cache_bytes: 1_720_000_000,
+        estimated_archive_bytes: 42_000_000,
+        days_since_modified: 184,
+        is_recently_active: false,
+        has_uncommitted_git: false,
+        strippable_dirs: ['node_modules', '.next'],
+      },
+    ];
+  }
+  return await invoke<FreezableProject[]>('discover_freezable_projects', {
+    rootPath: rootPath || null,
+  });
+}
+
+export async function apiFreezeProjectFolder(
+  projectPath: string
+): Promise<FreezeResult> {
+  if (!isTauri) {
+    return {
+      id: 'mock-freeze-1',
+      name: 'legacy-dashboard-2024',
+      original_path: projectPath,
+      archive_path: '/home/user/.local/share/cleora/frozen_projects/legacy-dashboard-2024.cleora.tar.zst',
+      original_bytes: 1_850_000_000,
+      archive_bytes: 42_000_000,
+      bytes_saved: 1_808_000_000,
+      stripped_caches: ['node_modules', '.next'],
+      blake3_hash: 'abcd1234',
+      original_trashed: true,
+    };
+  }
+  return await invoke<FreezeResult>('freeze_project_folder', { projectPath });
+}
+
+export async function apiThawProjectFolder(
+  id: string,
+  archivePath: string,
+  restoreParent: string
+): Promise<ThawResult> {
+  if (!isTauri) {
+    return {
+      archive_path: archivePath,
+      restored_path: `${restoreParent}/legacy-dashboard-2024`,
+      files_restored: 48,
+      bytes_restored: 130_000_000,
+    };
+  }
+  return await invoke<ThawResult>('thaw_project_folder', {
+    id,
+    archivePath,
+    restoreParent,
+  });
+}
+
+export async function apiListFrozenProjects(): Promise<FrozenProjectRecord[]> {
+  if (!isTauri) {
+    return [];
+  }
+  return await invoke<FrozenProjectRecord[]>('list_frozen_projects');
+}
+
+export async function apiGetDeepForensics(): Promise<DeepForensicsReport> {
+  if (!isTauri) {
+    return {
+      ai_models: [
+        {
+          id: 'ai-1',
+          provider: 'Ollama',
+          model_name: 'llama3.1:8b-instruct',
+          path: '/home/user/.ollama/models/blobs/sha256-mock',
+          size_bytes: 4_920_000_000,
+          modified_days_ago: 42,
+        },
+        {
+          id: 'ai-2',
+          provider: 'HuggingFace',
+          model_name: 'Qwen/Qwen2.5-Coder-7B',
+          path: '/home/user/.cache/huggingface/hub/models--Qwen--Qwen2.5-Coder-7B',
+          size_bytes: 14_200_000_000,
+          modified_days_ago: 19,
+        },
+      ],
+      total_ai_model_bytes: 19_120_000_000,
+      orphan_items: [
+        {
+          id: 'orp-1',
+          kind: 'incomplete_download',
+          title: 'Incomplete Download: ubuntu-24.04.iso.crdownload',
+          path: '/home/user/Downloads/ubuntu-24.04.iso.crdownload',
+          size_bytes: 1_850_000_000,
+          explanation: 'Unfinished browser download untouched for 14 days — safe to move to Trash.',
+          safe_to_trash: true,
+        },
+      ],
+      total_orphan_bytes: 1_850_000_000,
+      growth_deltas: [
+        {
+          folder_path: '/home/user/.cache/huggingface',
+          folder_name: 'huggingface',
+          previous_bytes: 2_800_000_000,
+          current_bytes: 14_200_000_000,
+          delta_bytes: 11_400_000_000,
+          previous_at: new Date(Date.now() - 7 * 86400000).toISOString(),
+          current_at: new Date().toISOString(),
+        },
+      ],
+    };
+  }
+  return await invoke<DeepForensicsReport>('get_deep_forensics');
+}
+
+export async function apiFindSimilarPhotos(
+  path: string
+): Promise<PerceptualPhotoGroup[]> {
+  if (!isTauri) {
+    return [];
+  }
+  return await invoke<PerceptualPhotoGroup[]>('find_similar_photos', { path });
+}
+
+export async function apiQuickPreviewFile(path: string): Promise<FileQuickPreview> {
+  if (!isTauri) {
+    return {
+      path,
+      name: path.split('/').pop() || path,
+      kind: 'text',
+      size_bytes: 2048,
+      text_excerpt: '// Cleora Spacebar Quick Preview (offline preview)\n',
+    };
+  }
+  return await invoke<FileQuickPreview>('quick_preview_file', { path });
+}
+
+export async function apiListCustomLocks(): Promise<CustomLockRecord[]> {
+  if (!isTauri) return [];
+  return await invoke<CustomLockRecord[]>('list_custom_locks');
+}
+
+export async function apiAddCustomLock(
+  path: string,
+  reason?: string
+): Promise<CustomLockRecord[]> {
+  if (!isTauri) {
+    return [{ id: 'mock-lock', path, reason, created_at: new Date().toISOString() }];
+  }
+  return await invoke<CustomLockRecord[]>('add_custom_lock', {
+    path,
+    reason: reason || null,
+  });
+}
+
+export async function apiRemoveCustomLock(id: string): Promise<CustomLockRecord[]> {
+  if (!isTauri) return [];
+  return await invoke<CustomLockRecord[]>('remove_custom_lock', { id });
+}
+
+export async function apiCatalogExternalDrive(
+  mountPoint: string,
+  volumeLabel: string
+): Promise<ExternalDriveCatalogRecord[]> {
+  if (!isTauri) {
+    return [
+      {
+        id: 'ext-1',
+        volume_label: volumeLabel,
+        volume_mount: mountPoint,
+        folder_path: `${mountPoint}/Backups`,
+        size_bytes: 48_200_000_000,
+        file_count: 1420,
+        cataloged_at: new Date().toISOString(),
+      },
+    ];
+  }
+  return await invoke<ExternalDriveCatalogRecord[]>('catalog_external_drive', {
+    mountPoint,
+    volumeLabel,
+  });
+}
+
+export async function apiSearchExternalDriveCatalog(
+  query?: string
+): Promise<ExternalDriveCatalogRecord[]> {
+  if (!isTauri) return [];
+  return await invoke<ExternalDriveCatalogRecord[]>('search_external_drive_catalog', {
+    query: query || null,
+  });
 }

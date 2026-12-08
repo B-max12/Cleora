@@ -1,12 +1,15 @@
 import React, { useEffect } from 'react';
-import { useAppStore } from '../stores/appStore';
+import { listen } from '@tauri-apps/api/event';
+import { useAppStore, type AppView } from '../stores/appStore';
 import { useGlobalShortcuts } from '../hooks/useGlobalShortcuts';
+import type { ScanProgress } from '../lib/ipc/types';
 import { Shell } from '../components/layout/Shell';
 
 // Pages
 import { OnboardingPage } from '../pages/Onboarding';
 import { OverviewPage } from '../pages/Overview';
 import { DriveAdvisorPage } from '../pages/DriveAdvisor';
+import { CompressorPage } from '../pages/Compressor';
 import { AnalyzePage } from '../pages/Analyze';
 import { ScanProgressPage } from '../pages/ScanProgress';
 import { ExplorerPage } from '../pages/Explorer';
@@ -23,13 +26,44 @@ import { RecoveryPage } from '../pages/Recovery';
 import { SettingsPage } from '../pages/Settings';
 import { HelpPage } from '../pages/Help';
 
+const isTauri = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
+
 export const App: React.FC = () => {
-  const { activeView, theme } = useAppStore();
+  const { activeView, resolvedTheme, setActiveView, setScanProgress } = useAppStore();
   useGlobalShortcuts();
 
   useEffect(() => {
-    document.documentElement.setAttribute('data-theme', theme);
-  }, [theme]);
+    document.documentElement.setAttribute('data-theme', resolvedTheme);
+  }, [resolvedTheme]);
+
+  // Listen to live Rust streaming scan progress & system tray quick-navigation events
+  useEffect(() => {
+    if (!isTauri) return;
+    let unlistenProgress: (() => void) | undefined;
+    let unlistenTray: (() => void) | undefined;
+
+    listen<ScanProgress>('scan:progress', (event) => {
+      setScanProgress(event.payload);
+    })
+      .then((fn) => {
+        unlistenProgress = fn;
+      })
+      .catch(() => {});
+
+    listen<string>('tray:navigate', (event) => {
+      const target = event.payload as AppView;
+      if (target) setActiveView(target);
+    })
+      .then((fn) => {
+        unlistenTray = fn;
+      })
+      .catch(() => {});
+
+    return () => {
+      unlistenProgress?.();
+      unlistenTray?.();
+    };
+  }, [setActiveView, setScanProgress]);
 
   if (activeView === 'onboarding') {
     return <OnboardingPage />;
@@ -41,6 +75,8 @@ export const App: React.FC = () => {
         return <OverviewPage />;
       case 'drive_advisor':
         return <DriveAdvisorPage />;
+      case 'compressor':
+        return <CompressorPage />;
       case 'analyze':
         return <AnalyzePage />;
       case 'scan_progress':

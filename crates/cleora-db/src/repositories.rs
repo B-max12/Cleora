@@ -296,3 +296,328 @@ impl ScanRepository {
     }
 }
 
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct FolderSnapshotRecord {
+    pub id: String,
+    pub snapshot_id: String,
+    pub folder_path: String,
+    pub size_bytes: i64,
+    pub recorded_at: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct FrozenProjectRecord {
+    pub id: String,
+    pub name: String,
+    pub original_path: String,
+    pub archive_path: String,
+    pub original_bytes: i64,
+    pub archive_bytes: i64,
+    pub stripped_caches_json: String,
+    pub blake3_hash: String,
+    pub frozen_at: String,
+    pub status: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CustomLockRecord {
+    pub id: String,
+    pub path: String,
+    pub reason: Option<String>,
+    pub created_at: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ExternalDriveCatalogRecord {
+    pub id: String,
+    pub volume_label: String,
+    pub volume_mount: String,
+    pub folder_path: String,
+    pub size_bytes: i64,
+    pub file_count: i64,
+    pub cataloged_at: String,
+}
+
+impl ScanRepository {
+    pub fn record_folder_snapshots(
+        db: &Database,
+        items: &[FolderSnapshotRecord],
+    ) -> rusqlite::Result<()> {
+        db.with_conn(|conn| {
+            let tx = conn.transaction()?;
+            for item in items {
+                tx.execute(
+                    "INSERT INTO folder_snapshots (id, snapshot_id, folder_path, size_bytes, recorded_at)
+                     VALUES (?1, ?2, ?3, ?4, ?5)",
+                    params![
+                        item.id,
+                        item.snapshot_id,
+                        item.folder_path,
+                        item.size_bytes,
+                        item.recorded_at,
+                    ],
+                )?;
+            }
+            tx.commit()?;
+            Ok(())
+        })
+        .map_err(|e| match e {
+            crate::db::DbError::Sqlite(err) => err,
+            _ => rusqlite::Error::QueryReturnedNoRows,
+        })
+    }
+
+    pub fn list_folder_snapshots(db: &Database) -> rusqlite::Result<Vec<FolderSnapshotRecord>> {
+        db.with_conn(|conn| {
+            let mut stmt = conn.prepare(
+                "SELECT id, snapshot_id, folder_path, size_bytes, recorded_at
+                 FROM folder_snapshots ORDER BY recorded_at DESC LIMIT 300",
+            )?;
+            let rows = stmt.query_map([], |row| {
+                Ok(FolderSnapshotRecord {
+                    id: row.get(0)?,
+                    snapshot_id: row.get(1)?,
+                    folder_path: row.get(2)?,
+                    size_bytes: row.get(3)?,
+                    recorded_at: row.get(4)?,
+                })
+            })?;
+            let mut out = Vec::new();
+            for r in rows {
+                out.push(r?);
+            }
+            Ok(out)
+        })
+        .map_err(|e| match e {
+            crate::db::DbError::Sqlite(err) => err,
+            _ => rusqlite::Error::QueryReturnedNoRows,
+        })
+    }
+
+    pub fn record_frozen_project(
+        db: &Database,
+        rec: &FrozenProjectRecord,
+    ) -> rusqlite::Result<()> {
+        db.with_conn(|conn| {
+            conn.execute(
+                "INSERT OR REPLACE INTO frozen_projects
+                 (id, name, original_path, archive_path, original_bytes, archive_bytes, stripped_caches_json, blake3_hash, frozen_at, status)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
+                params![
+                    rec.id,
+                    rec.name,
+                    rec.original_path,
+                    rec.archive_path,
+                    rec.original_bytes,
+                    rec.archive_bytes,
+                    rec.stripped_caches_json,
+                    rec.blake3_hash,
+                    rec.frozen_at,
+                    rec.status,
+                ],
+            )?;
+            Ok(())
+        })
+        .map_err(|e| match e {
+            crate::db::DbError::Sqlite(err) => err,
+            _ => rusqlite::Error::QueryReturnedNoRows,
+        })
+    }
+
+    pub fn update_frozen_project_status(
+        db: &Database,
+        id: &str,
+        status: &str,
+    ) -> rusqlite::Result<()> {
+        db.with_conn(|conn| {
+            conn.execute(
+                "UPDATE frozen_projects SET status = ?1 WHERE id = ?2",
+                params![status, id],
+            )?;
+            Ok(())
+        })
+        .map_err(|e| match e {
+            crate::db::DbError::Sqlite(err) => err,
+            _ => rusqlite::Error::QueryReturnedNoRows,
+        })
+    }
+
+    pub fn list_frozen_projects(db: &Database) -> rusqlite::Result<Vec<FrozenProjectRecord>> {
+        db.with_conn(|conn| {
+            let mut stmt = conn.prepare(
+                "SELECT id, name, original_path, archive_path, original_bytes, archive_bytes, stripped_caches_json, blake3_hash, frozen_at, status
+                 FROM frozen_projects ORDER BY frozen_at DESC LIMIT 100",
+            )?;
+            let rows = stmt.query_map([], |row| {
+                Ok(FrozenProjectRecord {
+                    id: row.get(0)?,
+                    name: row.get(1)?,
+                    original_path: row.get(2)?,
+                    archive_path: row.get(3)?,
+                    original_bytes: row.get(4)?,
+                    archive_bytes: row.get(5)?,
+                    stripped_caches_json: row.get(6)?,
+                    blake3_hash: row.get(7)?,
+                    frozen_at: row.get(8)?,
+                    status: row.get(9)?,
+                })
+            })?;
+            let mut out = Vec::new();
+            for r in rows {
+                out.push(r?);
+            }
+            Ok(out)
+        })
+        .map_err(|e| match e {
+            crate::db::DbError::Sqlite(err) => err,
+            _ => rusqlite::Error::QueryReturnedNoRows,
+        })
+    }
+
+    pub fn add_custom_lock(db: &Database, rec: &CustomLockRecord) -> rusqlite::Result<()> {
+        db.with_conn(|conn| {
+            conn.execute(
+                "INSERT OR REPLACE INTO exclusions (id, scope, normalized_pattern, reason, created_at)
+                 VALUES (?1, 'user_lock', ?2, ?3, ?4)",
+                params![rec.id, rec.path, rec.reason, rec.created_at],
+            )?;
+            Ok(())
+        })
+        .map_err(|e| match e {
+            crate::db::DbError::Sqlite(err) => err,
+            _ => rusqlite::Error::QueryReturnedNoRows,
+        })
+    }
+
+    pub fn remove_custom_lock(db: &Database, id: &str) -> rusqlite::Result<()> {
+        db.with_conn(|conn| {
+            conn.execute(
+                "DELETE FROM exclusions WHERE id = ?1 AND scope = 'user_lock'",
+                params![id],
+            )?;
+            Ok(())
+        })
+        .map_err(|e| match e {
+            crate::db::DbError::Sqlite(err) => err,
+            _ => rusqlite::Error::QueryReturnedNoRows,
+        })
+    }
+
+    pub fn list_custom_locks(db: &Database) -> rusqlite::Result<Vec<CustomLockRecord>> {
+        db.with_conn(|conn| {
+            let mut stmt = conn.prepare(
+                "SELECT id, normalized_pattern, reason, created_at
+                 FROM exclusions WHERE scope = 'user_lock' ORDER BY created_at DESC",
+            )?;
+            let rows = stmt.query_map([], |row| {
+                Ok(CustomLockRecord {
+                    id: row.get(0)?,
+                    path: row.get(1)?,
+                    reason: row.get(2)?,
+                    created_at: row.get(3)?,
+                })
+            })?;
+            let mut out = Vec::new();
+            for r in rows {
+                out.push(r?);
+            }
+            Ok(out)
+        })
+        .map_err(|e| match e {
+            crate::db::DbError::Sqlite(err) => err,
+            _ => rusqlite::Error::QueryReturnedNoRows,
+        })
+    }
+
+    pub fn upsert_external_drive_catalog(
+        db: &Database,
+        volume_label: &str,
+        items: &[ExternalDriveCatalogRecord],
+    ) -> rusqlite::Result<()> {
+        db.with_conn(|conn| {
+            let tx = conn.transaction()?;
+            tx.execute(
+                "DELETE FROM external_drive_catalog WHERE volume_label = ?1",
+                params![volume_label],
+            )?;
+            for item in items {
+                tx.execute(
+                    "INSERT INTO external_drive_catalog (id, volume_label, volume_mount, folder_path, size_bytes, file_count, cataloged_at)
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+                    params![
+                        item.id,
+                        item.volume_label,
+                        item.volume_mount,
+                        item.folder_path,
+                        item.size_bytes,
+                        item.file_count,
+                        item.cataloged_at,
+                    ],
+                )?;
+            }
+            tx.commit()?;
+            Ok(())
+        })
+        .map_err(|e| match e {
+            crate::db::DbError::Sqlite(err) => err,
+            _ => rusqlite::Error::QueryReturnedNoRows,
+        })
+    }
+
+    pub fn list_external_drive_catalog(
+        db: &Database,
+        query: Option<&str>,
+    ) -> rusqlite::Result<Vec<ExternalDriveCatalogRecord>> {
+        db.with_conn(|conn| {
+            let mut out = Vec::new();
+            if let Some(q) = query.map(str::trim).filter(|s| !s.is_empty()) {
+                let pattern = format!("%{}%", q.to_lowercase());
+                let mut stmt = conn.prepare(
+                    "SELECT id, volume_label, volume_mount, folder_path, size_bytes, file_count, cataloged_at
+                     FROM external_drive_catalog
+                     WHERE LOWER(folder_path) LIKE ?1 OR LOWER(volume_label) LIKE ?1
+                     ORDER BY size_bytes DESC LIMIT 200",
+                )?;
+                let rows = stmt.query_map(params![pattern], |row| {
+                    Ok(ExternalDriveCatalogRecord {
+                        id: row.get(0)?,
+                        volume_label: row.get(1)?,
+                        volume_mount: row.get(2)?,
+                        folder_path: row.get(3)?,
+                        size_bytes: row.get(4)?,
+                        file_count: row.get(5)?,
+                        cataloged_at: row.get(6)?,
+                    })
+                })?;
+                for r in rows {
+                    out.push(r?);
+                }
+            } else {
+                let mut stmt = conn.prepare(
+                    "SELECT id, volume_label, volume_mount, folder_path, size_bytes, file_count, cataloged_at
+                     FROM external_drive_catalog ORDER BY cataloged_at DESC, size_bytes DESC LIMIT 200",
+                )?;
+                let rows = stmt.query_map([], |row| {
+                    Ok(ExternalDriveCatalogRecord {
+                        id: row.get(0)?,
+                        volume_label: row.get(1)?,
+                        volume_mount: row.get(2)?,
+                        folder_path: row.get(3)?,
+                        size_bytes: row.get(4)?,
+                        file_count: row.get(5)?,
+                        cataloged_at: row.get(6)?,
+                    })
+                })?;
+                for r in rows {
+                    out.push(r?);
+                }
+            }
+            Ok(out)
+        })
+        .map_err(|e| match e {
+            crate::db::DbError::Sqlite(err) => err,
+            _ => rusqlite::Error::QueryReturnedNoRows,
+        })
+    }
+}

@@ -1,7 +1,12 @@
 use crate::state::{AppState, ScheduleSettings};
 use cleora_core::catalog::{SpaceHogAdvisor, SystemAuditReport};
+use cleora_core::compressor::{CompressionResult, CompressionScanReport, LosslessCompressor};
+use cleora_core::dedup_link::{DedupLinkResult, LinkDeduplicator};
 use cleora_core::dev_toolbox::{DevEnvironmentItem, DeveloperToolbox};
 use cleora_core::drive_advisor::{ReservePolicy, SmartDriveAdvisor, SmartDriveReport};
+use cleora_core::forensics::{DeepForensics, DeepForensicsReport};
+use cleora_core::freezer::{FreezableProject, FreezeResult, ProjectFreezer, ThawResult};
+use cleora_core::perceptual::{FileQuickPreview, PerceptualAnalyzer, PerceptualPhotoGroup};
 use cleora_core::reports::ReportExporter;
 use cleora_core::classification::{Classifier, Suggestion};
 use cleora_core::cleanup::{CleanupExecutionSummary, CleanupExecutor};
@@ -53,7 +58,7 @@ pub fn get_system_overview(_state: State<'_, AppState>) -> SystemOverview {
     let home_dir = SpaceHogAdvisor::home_dir().to_string_lossy().to_string();
     SystemOverview {
         app_name: "Cleora".into(),
-        app_version: "0.2.0".into(),
+        app_version: "0.3.0".into(),
         os_name: std::env::consts::OS.to_string(),
         detected_os_label: ToolRunner::detect_os_label(),
         detected_package_managers: ToolRunner::detect_package_managers(),
@@ -725,4 +730,379 @@ pub async fn export_local_report(
     })
     .await
     .map_err(|e| e.to_string())
+}
+
+
+#[tauri::command]
+pub async fn scan_compressible_files(
+    path: String,
+    min_size_mb: Option<u64>,
+) -> Result<CompressionScanReport, String> {
+    let root = PathBuf::from(path);
+    if !root.exists() {
+        return Err(format!("Path does not exist: {}", root.display()));
+    }
+    let min_bytes = min_size_mb.unwrap_or(1).max(1) * 1_048_576;
+    tokio::task::spawn_blocking(move || LosslessCompressor::scan_compressible(&root, min_bytes))
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn compress_file_lossless(
+    path: String,
+    method: String,
+    level: Option<i32>,
+    state: State<'_, AppState>,
+) -> Result<CompressionResult, String> {
+    let target = PathBuf::from(&path);
+    let method_clone = method.clone();
+    let res = tokio::task::spawn_blocking(move || match method_clone.as_str() {
+        "lossless_png" => LosslessCompressor::optimize_png_lossless(&target),
+        "sparse_punch" => LosslessCompressor::punch_sparse_holes(&target),
+        "os_transparent" => LosslessCompressor::apply_os_transparent_compression(&target),
+        _ => LosslessCompressor::compress_file_zst(&target, level.unwrap_or(6)),
+    })
+    .await
+    .map_err(|e| e.to_string())??;
+
+    let now = chrono::Utc::now().to_rfc3339();
+    let _ = cleora_db::ScanRepository::record_journal_entry(
+        &state.db,
+        &cleora_db::JournalEntry {
+            id: uuid::Uuid::new_v4().to_string(),
+            operation_type: format!("compress_{method}"),
+            status: "completed".into(),
+            source_path: res.original_path.clone(),
+            destination_path: Some(res.output_path.clone()),
+            bytes_expected: res.original_bytes as i64,
+            bytes_verified: res.bytes_saved as i64,
+            recovery_note: Some(res.note.clone()),
+            created_at: now.clone(),
+            updated_at: now,
+        },
+    );
+    *state.latest_audit.lock().unwrap() = None;
+    Ok(res)
+}
+
+#[tauri::command]
+pub async fn decompress_file_lossless(
+    zst_path: String,
+    state: State<'_, AppState>,
+) -> Result<CompressionResult, String> {
+    let target = PathBuf::from(&zst_path);
+    let res = tokio::task::spawn_blocking(move || LosslessCompressor::decompress_file_zst(&target))
+        .await
+        .map_err(|e| e.to_string())??;
+
+    let now = chrono::Utc::now().to_rfc3339();
+    let _ = cleora_db::ScanRepository::record_journal_entry(
+        &state.db,
+        &cleora_db::JournalEntry {
+            id: uuid::Uuid::new_v4().to_string(),
+            operation_type: "decompress_zst".into(),
+            status: "completed".into(),
+            source_path: res.original_path.clone(),
+            destination_path: Some(res.output_path.clone()),
+            bytes_expected: res.original_bytes as i64,
+            bytes_verified: res.compressed_bytes as i64,
+            recovery_note: Some(res.note.clone()),
+            created_at: now.clone(),
+            updated_at: now,
+        },
+    );
+    Ok(res)
+}
+
+#[tauri::command]
+pub async fn deduplicate_keep_both(
+    primary_path: String,
+    duplicate_path: String,
+    allow_hardlink: Option<bool>,
+    state: State<'_, AppState>,
+) -> Result<DedupLinkResult, String> {
+    let p = PathBuf::from(&primary_path);
+    let d = PathBuf::from(&duplicate_path);
+    let hardlink = allow_hardlink.unwrap_or(true);
+    let res = tokio::task::spawn_blocking(move || {
+        LinkDeduplicator::deduplicate_keep_both(&p, &d, hardlink)
+    })
+    .await
+    .map_err(|e| e.to_string())??;
+
+    let now = chrono::Utc::now().to_rfc3339();
+    let _ = cleora_db::ScanRepository::record_journal_entry(
+        &state.db,
+        &cleora_db::JournalEntry {
+            id: uuid::Uuid::new_v4().to_string(),
+            operation_type: res.mode.clone(),
+            status: "completed".into(),
+            source_path: res.duplicate_path.clone(),
+            destination_path: Some(res.primary_path.clone()),
+            bytes_expected: res.bytes_saved as i64,
+            bytes_verified: res.bytes_saved as i64,
+            recovery_note: Some(res.note.clone()),
+            created_at: now.clone(),
+            updated_at: now,
+        },
+    );
+    Ok(res)
+}
+
+#[tauri::command]
+pub async fn discover_freezable_projects(
+    root_path: Option<String>,
+) -> Result<Vec<FreezableProject>, String> {
+    let root = root_path
+        .map(PathBuf::from)
+        .filter(|p| p.is_dir())
+        .unwrap_or_else(SpaceHogAdvisor::home_dir);
+    tokio::task::spawn_blocking(move || ProjectFreezer::discover_projects(&root))
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn freeze_project_folder(
+    project_path: String,
+    state: State<'_, AppState>,
+) -> Result<FreezeResult, String> {
+    let proj = PathBuf::from(&project_path);
+    let vault_dir = SpaceHogAdvisor::home_dir().join(".local/share/cleora/frozen_projects");
+    let res = tokio::task::spawn_blocking(move || ProjectFreezer::freeze_project(&proj, &vault_dir))
+        .await
+        .map_err(|e| e.to_string())??;
+
+    let now = chrono::Utc::now().to_rfc3339();
+    let caches_json = serde_json::to_string(&res.stripped_caches).unwrap_or_else(|_| "[]".into());
+    let _ = cleora_db::ScanRepository::record_frozen_project(
+        &state.db,
+        &cleora_db::FrozenProjectRecord {
+            id: res.id.clone(),
+            name: res.name.clone(),
+            original_path: res.original_path.clone(),
+            archive_path: res.archive_path.clone(),
+            original_bytes: res.original_bytes as i64,
+            archive_bytes: res.archive_bytes as i64,
+            stripped_caches_json: caches_json,
+            blake3_hash: res.blake3_hash.clone(),
+            frozen_at: now.clone(),
+            status: "frozen".into(),
+        },
+    );
+    let _ = cleora_db::ScanRepository::record_journal_entry(
+        &state.db,
+        &cleora_db::JournalEntry {
+            id: uuid::Uuid::new_v4().to_string(),
+            operation_type: "project_freeze".into(),
+            status: "completed".into(),
+            source_path: res.original_path.clone(),
+            destination_path: Some(res.archive_path.clone()),
+            bytes_expected: res.original_bytes as i64,
+            bytes_verified: res.bytes_saved as i64,
+            recovery_note: Some("Project frozen into verified .cleora.tar.zst capsule.".into()),
+            created_at: now.clone(),
+            updated_at: now,
+        },
+    );
+    *state.latest_audit.lock().unwrap() = None;
+    Ok(res)
+}
+
+#[tauri::command]
+pub async fn thaw_project_folder(
+    id: String,
+    archive_path: String,
+    restore_parent: String,
+    state: State<'_, AppState>,
+) -> Result<ThawResult, String> {
+    let arch = PathBuf::from(&archive_path);
+    let parent = PathBuf::from(&restore_parent);
+    let res = tokio::task::spawn_blocking(move || ProjectFreezer::thaw_project(&arch, &parent))
+        .await
+        .map_err(|e| e.to_string())??;
+
+    let _ = cleora_db::ScanRepository::update_frozen_project_status(&state.db, &id, "thawed");
+    Ok(res)
+}
+
+#[tauri::command]
+pub fn list_frozen_projects(
+    state: State<'_, AppState>,
+) -> Result<Vec<cleora_db::FrozenProjectRecord>, String> {
+    cleora_db::ScanRepository::list_frozen_projects(&state.db).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn get_deep_forensics(
+    state: State<'_, AppState>,
+) -> Result<DeepForensicsReport, String> {
+    let home = SpaceHogAdvisor::home_dir();
+    let home_clone = home.clone();
+
+    // Sample current top-level home folders for delta timeline
+    let sampled = tokio::task::spawn_blocking(move || DeepForensics::sample_home_top_folders(&home_clone))
+        .await
+        .map_err(|e| e.to_string())?;
+
+    let snap_id = uuid::Uuid::new_v4().to_string();
+    let now = chrono::Utc::now().to_rfc3339();
+    let snap_records: Vec<cleora_db::FolderSnapshotRecord> = sampled
+        .into_iter()
+        .map(|(folder_path, sz)| cleora_db::FolderSnapshotRecord {
+            id: uuid::Uuid::new_v4().to_string(),
+            snapshot_id: snap_id.clone(),
+            folder_path,
+            size_bytes: sz as i64,
+            recorded_at: now.clone(),
+        })
+        .collect();
+    if !snap_records.is_empty() {
+        let _ = cleora_db::ScanRepository::record_folder_snapshots(&state.db, &snap_records);
+    }
+
+    let folder_history =
+        cleora_db::ScanRepository::list_folder_snapshots(&state.db).unwrap_or_default();
+
+    tokio::task::spawn_blocking(move || DeepForensics::analyze(&home, &[], &folder_history))
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn find_similar_photos(path: String) -> Result<Vec<PerceptualPhotoGroup>, String> {
+    let root = PathBuf::from(path);
+    if !root.exists() {
+        return Err(format!("Path does not exist: {}", root.display()));
+    }
+    tokio::task::spawn_blocking(move || PerceptualAnalyzer::find_similar_photos(&root, 400))
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn quick_preview_file(path: String) -> Result<FileQuickPreview, String> {
+    let target = PathBuf::from(path);
+    tokio::task::spawn_blocking(move || PerceptualAnalyzer::quick_preview(&target))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub fn list_custom_locks(
+    state: State<'_, AppState>,
+) -> Result<Vec<cleora_db::CustomLockRecord>, String> {
+    cleora_db::ScanRepository::list_custom_locks(&state.db).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn add_custom_lock(
+    path: String,
+    reason: Option<String>,
+    state: State<'_, AppState>,
+) -> Result<Vec<cleora_db::CustomLockRecord>, String> {
+    let trimmed = path.trim().to_string();
+    if trimmed.is_empty() {
+        return Err("Folder path cannot be empty".into());
+    }
+    let rec = cleora_db::CustomLockRecord {
+        id: uuid::Uuid::new_v4().to_string(),
+        path: trimmed.clone(),
+        reason,
+        created_at: chrono::Utc::now().to_rfc3339(),
+    };
+    cleora_db::ScanRepository::add_custom_lock(&state.db, &rec).map_err(|e| e.to_string())?;
+    cleora_policy::ProtectedPathEngine::add_custom_protected_path(&trimmed);
+    cleora_db::ScanRepository::list_custom_locks(&state.db).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn remove_custom_lock(
+    id: String,
+    state: State<'_, AppState>,
+) -> Result<Vec<cleora_db::CustomLockRecord>, String> {
+    let current =
+        cleora_db::ScanRepository::list_custom_locks(&state.db).map_err(|e| e.to_string())?;
+    if let Some(target) = current.iter().find(|r| r.id == id) {
+        cleora_policy::ProtectedPathEngine::remove_custom_protected_path(&target.path);
+    }
+    cleora_db::ScanRepository::remove_custom_lock(&state.db, &id).map_err(|e| e.to_string())?;
+    cleora_db::ScanRepository::list_custom_locks(&state.db).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn catalog_external_drive(
+    mount_point: String,
+    volume_label: String,
+    state: State<'_, AppState>,
+) -> Result<Vec<cleora_db::ExternalDriveCatalogRecord>, String> {
+    let root = PathBuf::from(&mount_point);
+    if !root.is_dir() {
+        return Err(format!("Drive mount not accessible: {mount_point}"));
+    }
+    let label_clone = volume_label.clone();
+    let mount_clone = mount_point.clone();
+
+    let records = tokio::task::spawn_blocking(move || {
+        let now = chrono::Utc::now().to_rfc3339();
+        let mut out = Vec::new();
+        if let Ok(entries) = std::fs::read_dir(&root) {
+            for entry in entries.flatten() {
+                let p = entry.path();
+                if p.file_name()
+                    .map(|n| n.to_string_lossy().starts_with('.'))
+                    .unwrap_or(false)
+                {
+                    continue;
+                }
+                let (size, count) = if p.is_dir() {
+                    let mut s = 0u64;
+                    let mut c = 0i64;
+                    for sub in jwalk::WalkDir::new(&p).follow_links(false).into_iter().flatten() {
+                        if sub.file_type().is_file()
+                            && let Ok(m) = sub.metadata()
+                        {
+                            s += m.len();
+                            c += 1;
+                            if c >= 30_000 {
+                                break;
+                            }
+                        }
+                    }
+                    (s, c)
+                } else {
+                    (entry.metadata().map(|m| m.len()).unwrap_or(0), 1)
+                };
+                out.push(cleora_db::ExternalDriveCatalogRecord {
+                    id: uuid::Uuid::new_v4().to_string(),
+                    volume_label: label_clone.clone(),
+                    volume_mount: mount_clone.clone(),
+                    folder_path: p.to_string_lossy().to_string(),
+                    size_bytes: size as i64,
+                    file_count: count,
+                    cataloged_at: now.clone(),
+                });
+            }
+        }
+        out.sort_by_key(|r| std::cmp::Reverse(r.size_bytes));
+        out.truncate(100);
+        out
+    })
+    .await
+    .map_err(|e| e.to_string())?;
+
+    cleora_db::ScanRepository::upsert_external_drive_catalog(&state.db, &volume_label, &records)
+        .map_err(|e| e.to_string())?;
+    cleora_db::ScanRepository::list_external_drive_catalog(&state.db, None)
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn search_external_drive_catalog(
+    query: Option<String>,
+    state: State<'_, AppState>,
+) -> Result<Vec<cleora_db::ExternalDriveCatalogRecord>, String> {
+    cleora_db::ScanRepository::list_external_drive_catalog(&state.db, query.as_deref())
+        .map_err(|e| e.to_string())
 }

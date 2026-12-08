@@ -13,6 +13,9 @@ tokio.workspace = true
 chrono.workspace = true
 walkdir.workspace = true
 
+[target.'cfg(not(target_os = "linux"))'.dependencies]
+trash.workspace = true
+
 [target.'cfg(unix)'.dependencies]
 libc.workspace = true
 

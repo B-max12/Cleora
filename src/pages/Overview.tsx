@@ -43,6 +43,7 @@ import {
   Compass,
   FolderTree,
   SlidersHorizontal,
+  Archive,
 } from 'lucide-react';
 
 export const OverviewPage: React.FC = () => {
@@ -539,10 +540,29 @@ export const OverviewPage: React.FC = () => {
                 Remove unused apps along with the hidden leftover folders they leave behind.
               </p>
             </button>
+            <button
+              type="button"
+              onClick={() => setActiveView('compressor')}
+              className="text-left p-5 rounded-card bg-surface border border-accent/35 hover:border-accent transition-all space-y-2 cursor-pointer group md:col-span-2"
+            >
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2.5">
+                  <div className="w-9 h-9 rounded-input bg-success/15 text-success flex items-center justify-center">
+                    <Archive className="w-4 h-4" />
+                  </div>
+                  <SafetyBadge level="safe" label="0% Data Loss" />
+                </div>
+                <ArrowRight className="w-4 h-4 text-text-muted group-hover:text-accent transition-colors" />
+              </div>
+              <div className="text-sm font-bold text-text">
+                Shrink Large Files Without Deleting Anything
+              </div>
+              <p className="text-xs text-text-muted leading-relaxed">
+                Losslessly compress logs, SQL dumps, PNGs, and VM disks with BLAKE3 verification — keep 100% of your data while freeing gigabytes of disk space.
+              </p>
+            </button>
           </div>
         </div>
-
-        {/* Optional Second-Drive Tip + Pro Switch */}
         <div className="p-4 rounded-card bg-surface border border-border flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2.5 text-xs text-text-muted">
             <SlidersHorizontal className="w-4 h-4 text-accent shrink-0" />

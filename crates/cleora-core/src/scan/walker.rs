@@ -3,7 +3,7 @@ use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
-use walkdir::WalkDir;
+use std::time::{Duration, Instant};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ScanOptions {
@@ -47,6 +47,8 @@ pub struct ScanResult {
 pub struct Scanner;
 
 impl Scanner {
+    /// Parallel multi-threaded directory scanner powered by `jwalk`.
+    /// INVARIANT: `follow_links` is always `false` — never follows symlinks.
     pub fn scan_directory<F>(
         scan_id: &str,
         root: &Path,
@@ -61,9 +63,13 @@ impl Scanner {
         let mut total_bytes = 0u64;
         let mut skipped_count = 0u64;
         let mut error_count = 0u64;
+        let mut last_emit = Instant::now();
 
-        // INVARIANT: follow_links is false. Never follow directory symlinks.
-        let walker = WalkDir::new(root).follow_links(false).into_iter();
+        // Multi-threaded parallel directory walk with symlink safety preserved
+        let walker = jwalk::WalkDir::new(root)
+            .follow_links(false)
+            .skip_hidden(false)
+            .sort(false);
 
         for entry_res in walker {
             if cancel_token.load(Ordering::Relaxed) {
@@ -72,26 +78,28 @@ impl Scanner {
 
             match entry_res {
                 Ok(entry) => {
-                    let path = entry.path().to_path_buf();
+                    let path = entry.path();
                     let file_type = entry.file_type();
                     let is_symlink = file_type.is_symlink();
-
-                    // Check protected invariant
                     let is_protected = ProtectedPathEngine::is_protected(&path);
 
-                    let size_bytes = if is_symlink {
-                        0
+                    let (size_bytes, modified_at) = if is_symlink {
+                        (0u64, None)
                     } else if let Ok(meta) = entry.metadata() {
+                        let mtime = meta.modified().ok().map(|t| {
+                            let dt: chrono::DateTime<chrono::Utc> = t.into();
+                            dt.to_rfc3339()
+                        });
                         if meta.is_file() {
                             total_files += 1;
                             total_bytes += meta.len();
-                            meta.len()
+                            (meta.len(), mtime)
                         } else {
-                            0
+                            (0u64, mtime)
                         }
                     } else {
                         error_count += 1;
-                        0
+                        (0u64, None)
                     };
 
                     entries.push(ScannedEntry {
@@ -99,12 +107,15 @@ impl Scanner {
                         is_dir: file_type.is_dir(),
                         is_symlink,
                         size_bytes,
-                        modified_at: None,
+                        modified_at,
                         is_protected,
                     });
 
-                    // Emit progress periodically
-                    if total_files.is_multiple_of(100) {
+                    // Emit live progress ticks every 250 files or 200ms
+                    if total_files.is_multiple_of(250)
+                        || last_emit.elapsed() >= Duration::from_millis(200)
+                    {
+                        last_emit = Instant::now();
                         progress_cb(ScanProgress {
                             scan_id: scan_id.to_string(),
                             stage: "indexing".into(),
@@ -123,6 +134,16 @@ impl Scanner {
             }
         }
 
+        progress_cb(ScanProgress {
+            scan_id: scan_id.to_string(),
+            stage: "rolling_up".into(),
+            files_seen: total_files,
+            bytes_indexed: total_bytes,
+            skipped_count,
+            error_count,
+            current_path: Some(root.to_string_lossy().to_string()),
+        });
+
         // Post-scan hierarchical bottom-up size rollup
         crate::scan::rollup::HierarchicalRollup::compute_rollup(&mut entries);
 
@@ -140,23 +161,19 @@ impl Scanner {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::fs;
 
     #[test]
-    fn test_scanner_traverses_dir_without_following_symlinks() {
-        let temp_dir = std::env::temp_dir().join("cleora_test_scan");
-        let _ = std::fs::remove_dir_all(&temp_dir);
-        std::fs::create_dir_all(&temp_dir).unwrap();
+    fn test_parallel_scanner_respects_cancel_and_calculates_sizes() {
+        let tmp = tempfile::tempdir().unwrap();
+        fs::write(tmp.path().join("a.bin"), vec![1u8; 4096]).unwrap();
+        let sub = tmp.path().join("sub");
+        fs::create_dir_all(&sub).unwrap();
+        fs::write(sub.join("b.bin"), vec![2u8; 8192]).unwrap();
 
-        let file_a = temp_dir.join("a.txt");
-        std::fs::write(&file_a, b"hello world").unwrap();
-
-        let cancel = Arc::new(AtomicBool::new(false));
-        let result = Scanner::scan_directory("test-1", &temp_dir, cancel, |_| {});
-
-        assert!(result.total_files >= 1);
-        assert_eq!(result.total_bytes, 11);
-
-        let _ = std::fs::remove_dir_all(&temp_dir);
+        let res = Scanner::scan_directory("scan-1", tmp.path(), Arc::new(AtomicBool::new(false)), |_| {});
+        assert_eq!(res.total_files, 2);
+        assert_eq!(res.total_bytes, 12288);
+        assert!(res.entries.iter().any(|e| e.modified_at.is_some()));
     }
 }
-

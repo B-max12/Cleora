@@ -459,3 +459,180 @@ export interface StorageSnapshotRecord {
   used_bytes: number;
   recorded_at: string;
 }
+
+export interface CompressibleCandidate {
+  path: string;
+  name: string;
+  extension: string;
+  size_bytes: number;
+  entropy_bits_per_byte: number;
+  estimated_savings_bytes: number;
+  estimated_savings_pct: number;
+  sparse_zero_bytes: number;
+  recommended_method: 'zst_archive' | 'sparse_punch' | 'lossless_png' | 'os_transparent' | 'git_repack' | string;
+  explanation: string;
+  is_dir: boolean;
+}
+
+export interface CompressionScanReport {
+  scanned_root: string;
+  total_files_checked: number;
+  skipped_incompressible_count: number;
+  total_candidate_bytes: number;
+  total_estimated_savings_bytes: number;
+  os_transparent_supported: boolean;
+  os_transparent_label: string;
+  candidates: CompressibleCandidate[];
+}
+
+export interface CompressionResult {
+  original_path: string;
+  output_path: string;
+  method: string;
+  original_bytes: number;
+  compressed_bytes: number;
+  bytes_saved: number;
+  verified_blake3: string;
+  original_trashed: boolean;
+  note: string;
+}
+
+export interface DedupLinkResult {
+  primary_path: string;
+  duplicate_path: string;
+  mode: string;
+  bytes_saved: number;
+  verified_blake3: string;
+  note: string;
+}
+
+export interface FreezableProject {
+  name: string;
+  path: string;
+  ecosystem: string;
+  total_bytes: number;
+  strippable_cache_bytes: number;
+  estimated_archive_bytes: number;
+  days_since_modified: number;
+  is_recently_active: boolean;
+  has_uncommitted_git: boolean;
+  strippable_dirs: string[];
+}
+
+export interface FreezeResult {
+  id: string;
+  name: string;
+  original_path: string;
+  archive_path: string;
+  original_bytes: number;
+  archive_bytes: number;
+  bytes_saved: number;
+  stripped_caches: string[];
+  blake3_hash: string;
+  original_trashed: boolean;
+}
+
+export interface ThawResult {
+  archive_path: string;
+  restored_path: string;
+  files_restored: number;
+  bytes_restored: number;
+}
+
+export interface FrozenProjectRecord {
+  id: string;
+  name: string;
+  original_path: string;
+  archive_path: string;
+  original_bytes: number;
+  archive_bytes: number;
+  stripped_caches_json: string;
+  blake3_hash: string;
+  frozen_at: string;
+  status: string;
+}
+
+export interface AiModelItem {
+  id: string;
+  provider: string;
+  model_name: string;
+  path: string;
+  size_bytes: number;
+  modified_days_ago: number;
+}
+
+export interface OrphanJunkItem {
+  id: string;
+  kind: string;
+  title: string;
+  path: string;
+  size_bytes: number;
+  explanation: string;
+  safe_to_trash: boolean;
+  helper_command?: string;
+}
+
+export interface FolderGrowthDelta {
+  folder_path: string;
+  folder_name: string;
+  previous_bytes: number;
+  current_bytes: number;
+  delta_bytes: number;
+  previous_at: string;
+  current_at: string;
+}
+
+export interface DeepForensicsReport {
+  ai_models: AiModelItem[];
+  total_ai_model_bytes: number;
+  orphan_items: OrphanJunkItem[];
+  total_orphan_bytes: number;
+  growth_deltas: FolderGrowthDelta[];
+}
+
+export interface PerceptualPhotoItem {
+  path: string;
+  name: string;
+  width: number;
+  height: number;
+  size_bytes: number;
+  dhash_hex: string;
+  thumbnail_data_url: string;
+}
+
+export interface PerceptualPhotoGroup {
+  group_id: string;
+  similarity_pct: number;
+  recommended_keep_path: string;
+  reclaimable_bytes: number;
+  photos: PerceptualPhotoItem[];
+}
+
+export interface FileQuickPreview {
+  path: string;
+  name: string;
+  kind: 'image' | 'text' | 'binary' | 'directory' | string;
+  size_bytes: number;
+  modified_at?: string;
+  image_data_url?: string;
+  image_width?: number;
+  image_height?: number;
+  text_excerpt?: string;
+}
+
+export interface CustomLockRecord {
+  id: string;
+  path: string;
+  reason?: string;
+  created_at: string;
+}
+
+export interface ExternalDriveCatalogRecord {
+  id: string;
+  volume_label: string;
+  volume_mount: string;
+  folder_path: string;
+  size_bytes: number;
+  file_count: number;
+  cataloged_at: string;
+}

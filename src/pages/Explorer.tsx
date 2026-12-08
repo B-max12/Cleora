@@ -6,13 +6,20 @@ import {
   apiGetStorageIntelligence,
   apiCompareFolders,
   apiRecordAndListStorageSnapshots,
+  apiGetDeepForensics,
+  apiQuickPreviewFile,
+  apiAddCustomLock,
 } from '../lib/ipc/commands';
 import type {
   StorageIntelligenceReport,
   FolderComparisonReport,
   StorageSnapshotRecord,
+  FolderGrowthDelta,
+  FileQuickPreview,
 } from '../lib/ipc/types';
 import { Treemap } from '../components/charts/Treemap';
+import { Sunburst } from '../components/charts/Sunburst';
+import { QuickPreviewModal } from '../components/common/QuickPreviewModal';
 import {
   Folder,
   FileText,
@@ -25,6 +32,10 @@ import {
   FolderSearch,
   BarChart3,
   Loader2,
+  Disc,
+  Eye,
+  Lock,
+  TrendingUp,
 } from 'lucide-react';
 
 export const ExplorerPage: React.FC = () => {
@@ -38,25 +49,74 @@ export const ExplorerPage: React.FC = () => {
     homeDir,
   } = useAppStore();
   const [filter, setFilter] = useState('');
-  const [viewMode, setViewMode] = useState<'table' | 'treemap' | 'intel'>('table');
+  const [viewMode, setViewMode] = useState<'table' | 'treemap' | 'sunburst' | 'intel'>('table');
   const [kindFilter, setKindFilter] = useState<'all' | 'dirs' | 'files'>('all');
   const [visibleLimit, setVisibleLimit] = useState(100);
   const [intelReport, setIntelReport] = useState<StorageIntelligenceReport | null>(null);
   const [intelLoading, setIntelLoading] = useState(false);
   const [snapshots, setSnapshots] = useState<StorageSnapshotRecord[]>([]);
+  const [growthDeltas, setGrowthDeltas] = useState<FolderGrowthDelta[]>([]);
   const [leftPath, setLeftPath] = useState('');
   const [rightPath, setRightPath] = useState('');
   const [cmpReport, setCmpReport] = useState<FolderComparisonReport | null>(null);
+  const [previewData, setPreviewData] = useState<FileQuickPreview | null>(null);
+  const [previewLoading, setPreviewLoading] = useState(false);
+  const [focusedPath, setFocusedPath] = useState<string | null>(null);
+  const [lockNotice, setLockNotice] = useState<string | null>(null);
+
+  const openQuickPreview = async (path: string) => {
+    setPreviewLoading(true);
+    try {
+      const p = await apiQuickPreviewFile(path);
+      setPreviewData(p);
+    } catch {
+      setPreviewData(null);
+    } finally {
+      setPreviewLoading(false);
+    }
+  };
+
+  const handleLockPath = async (path: string) => {
+    try {
+      await apiAddCustomLock(path, 'Locked from Storage Map');
+      setLockNotice(`Locked "${path}" — protected from all future scans and cleanups.`);
+      setPreviewData(null);
+    } catch {
+      // ignore
+    }
+  };
+
+  useEffect(() => {
+    const onSpace = (e: KeyboardEvent) => {
+      if (
+        e.key === ' ' &&
+        focusedPath &&
+        !previewData &&
+        !(e.target instanceof HTMLInputElement) &&
+        !(e.target instanceof HTMLTextAreaElement)
+      ) {
+        e.preventDefault();
+        openQuickPreview(focusedPath);
+      }
+    };
+    window.addEventListener('keydown', onSpace);
+    return () => window.removeEventListener('keydown', onSpace);
+  }, [focusedPath, previewData]);
 
   useEffect(() => {
     if (viewMode !== 'intel') return;
     const target = selectedScanPath || homeDir;
     if (!target) return;
     setIntelLoading(true);
-    Promise.all([apiGetStorageIntelligence(target), apiRecordAndListStorageSnapshots()])
-      .then(([intel, snaps]) => {
+    Promise.all([
+      apiGetStorageIntelligence(target),
+      apiRecordAndListStorageSnapshots(),
+      apiGetDeepForensics().catch(() => null),
+    ])
+      .then(([intel, snaps, forensics]) => {
         setIntelReport(intel);
         setSnapshots(snaps);
+        if (forensics?.growth_deltas) setGrowthDeltas(forensics.growth_deltas);
       })
       .finally(() => setIntelLoading(false));
   }, [viewMode, selectedScanPath, homeDir]);
@@ -153,6 +213,18 @@ export const ExplorerPage: React.FC = () => {
             </button>
             <button
               type="button"
+              onClick={() => setViewMode('sunburst')}
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded font-medium transition-colors cursor-pointer ${
+                viewMode === 'sunburst'
+                  ? 'bg-accent text-accent-contrast shadow-sm'
+                  : 'text-text-muted hover:text-text'
+              }`}
+            >
+              <Disc className="w-3.5 h-3.5" />
+              <span>Sunburst Ring</span>
+            </button>
+            <button
+              type="button"
               onClick={() => setViewMode('intel')}
               className={`flex items-center gap-1.5 px-3 py-1.5 rounded font-medium transition-colors cursor-pointer ${
                 viewMode === 'intel'
@@ -167,8 +239,49 @@ export const ExplorerPage: React.FC = () => {
         </div>
       </div>
 
-      {viewMode === 'intel' ? (
+      {lockNotice && (
+        <div className="p-3 rounded-card bg-success/10 border border-success/30 text-xs text-text flex items-center justify-between gap-2">
+          <span>{lockNotice}</span>
+          <button type="button" onClick={() => setLockNotice(null)} className="text-text-muted hover:text-text cursor-pointer">
+            Dismiss
+          </button>
+        </div>
+      )}
+
+      {viewMode === 'sunburst' && scanResult ? (
+        <Sunburst entries={scanResult.entries} onSelectPath={(p) => setFilter(p)} />
+      ) : viewMode === 'intel' ? (
         <div className="space-y-6">
+          {/* "Where Did My Space Go?" Delta Timeline */}
+          {growthDeltas.length > 0 && (
+            <div className="p-5 rounded-card bg-surface border border-accent/30 space-y-3">
+              <div className="flex items-center gap-2 text-xs font-bold text-text uppercase tracking-wider">
+                <TrendingUp className="w-4 h-4 text-accent" />
+                <span>Where Did My Space Go? (Folder Growth Deltas)</span>
+              </div>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 text-xs">
+                {growthDeltas.slice(0, 6).map((d) => (
+                  <div
+                    key={d.folder_path}
+                    className="p-3 rounded-input bg-surface-raised border border-border flex items-center justify-between gap-2"
+                  >
+                    <div className="min-w-0">
+                      <div className="font-semibold text-text truncate">{d.folder_name}</div>
+                      <div className="text-[10px] font-mono text-text-muted truncate">{d.folder_path}</div>
+                    </div>
+                    <span
+                      className={`font-bold shrink-0 ${
+                        d.delta_bytes > 0 ? 'text-warning' : 'text-success'
+                      }`}
+                    >
+                      {d.delta_bytes > 0 ? '+' : '-'}
+                      {formatBytes(Math.abs(d.delta_bytes))}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
           {intelLoading ? (
             <div className="p-10 rounded-card bg-surface border border-border flex items-center justify-center gap-2 text-xs text-text-muted">
               <Loader2 className="w-4 h-4 animate-spin text-accent" />
@@ -342,6 +455,7 @@ export const ExplorerPage: React.FC = () => {
               return (
                 <div
                   key={idx}
+                  onMouseEnter={() => setFocusedPath(entry.path)}
                   className="p-3.5 hover:bg-surface-raised/40 transition-colors flex flex-wrap items-center justify-between gap-3 text-xs"
                 >
                   <div className="flex items-center gap-3 min-w-0 flex-1">
@@ -355,6 +469,7 @@ export const ExplorerPage: React.FC = () => {
                     ) : (
                       <button
                         type="button"
+                        aria-label={`Select ${entry.path} for Trash`}
                         onClick={() =>
                           togglePlanItem({
                             candidate_id: entry.path,
@@ -386,7 +501,7 @@ export const ExplorerPage: React.FC = () => {
                     </span>
                   </div>
 
-                  <div className="flex items-center gap-3 shrink-0">
+                  <div className="flex items-center gap-2 shrink-0">
                     <span className="text-text-muted whitespace-nowrap">
                       {entry.is_dir ? 'Folder' : entry.is_symlink ? 'Symlink' : 'File'}
                     </span>
@@ -403,9 +518,32 @@ export const ExplorerPage: React.FC = () => {
                     <span className="font-bold text-text whitespace-nowrap min-w-[72px] text-right">
                       {formatBytes(entry.size_bytes)}
                     </span>
+                    {!entry.is_dir && (
+                      <button
+                        type="button"
+                        onClick={() => openQuickPreview(entry.path)}
+                        aria-label={`Quick preview ${entry.path}`}
+                        title="Quick Preview (Spacebar)"
+                        className="p-1.5 rounded bg-surface-raised border border-border text-text-muted hover:text-accent transition-colors inline-flex items-center justify-center cursor-pointer"
+                      >
+                        <Eye className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                    {!entry.is_protected && (
+                      <button
+                        type="button"
+                        onClick={() => handleLockPath(entry.path)}
+                        aria-label={`Lock ${entry.path} permanently`}
+                        title="Lock (Never Touch)"
+                        className="p-1.5 rounded bg-surface-raised border border-border text-text-muted hover:text-warning transition-colors inline-flex items-center justify-center cursor-pointer"
+                      >
+                        <Lock className="w-3.5 h-3.5" />
+                      </button>
+                    )}
                     <button
                       type="button"
                       onClick={() => apiRevealPath(entry.path)}
+                      aria-label={`Reveal ${entry.path} in file manager`}
                       title="Open in File Manager"
                       className="p-1.5 rounded bg-surface-raised border border-border text-text-muted hover:text-accent transition-colors inline-flex items-center justify-center cursor-pointer"
                     >
@@ -430,6 +568,13 @@ export const ExplorerPage: React.FC = () => {
           )}
         </div>
       ) : null}
+
+      <QuickPreviewModal
+        preview={previewData}
+        loading={previewLoading}
+        onClose={() => setPreviewData(null)}
+        onLockPath={handleLockPath}
+      />
     </div>
   );
 };

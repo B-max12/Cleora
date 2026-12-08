@@ -1,8 +1,72 @@
 use std::path::{Component, Path};
+use std::sync::{OnceLock, RwLock};
+
+static CUSTOM_PROTECTED_PATHS: OnceLock<RwLock<Vec<String>>> = OnceLock::new();
+
+fn custom_locks() -> &'static RwLock<Vec<String>> {
+    CUSTOM_PROTECTED_PATHS.get_or_init(|| RwLock::new(Vec::new()))
+}
 
 pub struct ProtectedPathEngine;
 
 impl ProtectedPathEngine {
+    /// Replaces the in-memory list of user-defined "Never Touch" locked folder paths.
+    pub fn set_custom_protected_paths(paths: Vec<String>) {
+        if let Ok(mut guard) = custom_locks().write() {
+            *guard = paths
+                .into_iter()
+                .map(|p| Self::normalize_lock_path(&p))
+                .filter(|p| !p.is_empty())
+                .collect();
+        }
+    }
+
+    /// Adds a single user-defined locked folder path to the runtime guard.
+    pub fn add_custom_protected_path(path: &str) {
+        let norm = Self::normalize_lock_path(path);
+        if norm.is_empty() {
+            return;
+        }
+        if let Ok(mut guard) = custom_locks().write()
+            && !guard.iter().any(|existing| existing == &norm)
+        {
+            guard.push(norm);
+        }
+    }
+
+    /// Removes a user-defined locked folder path from the runtime guard.
+    pub fn remove_custom_protected_path(path: &str) {
+        let norm = Self::normalize_lock_path(path);
+        if let Ok(mut guard) = custom_locks().write() {
+            guard.retain(|existing| existing != &norm);
+        }
+    }
+
+    /// Lists all active user-defined locked folder paths.
+    pub fn list_custom_protected_paths() -> Vec<String> {
+        custom_locks()
+            .read()
+            .map(|g| g.clone())
+            .unwrap_or_default()
+    }
+
+    fn normalize_lock_path(path: &str) -> String {
+        path.trim().replace('\\', "/").trim_end_matches('/').to_string()
+    }
+
+    /// Returns true if the path matches any user-defined "Never Touch" folder lock.
+    pub fn is_custom_protected(normalized_path: &str) -> bool {
+        let clean = normalized_path.trim_end_matches('/');
+        if let Ok(guard) = custom_locks().read() {
+            for lock in guard.iter() {
+                if clean == lock || clean.starts_with(&format!("{lock}/")) {
+                    return true;
+                }
+            }
+        }
+        false
+    }
+
     /// Returns true if the path contains parent-directory traversal (`..`).
     pub fn has_path_traversal<P: AsRef<Path>>(path: P) -> bool {
         let p = path.as_ref();
@@ -43,7 +107,12 @@ impl ProtectedPathEngine {
             return true;
         }
 
-        // 3. Cross-check all platform critical paths
+        // 3. User-defined "Never Touch" locked folders
+        if Self::is_custom_protected(&normalized) {
+            return true;
+        }
+
+        // 4. Cross-check all platform critical paths
         Self::is_linux_protected(&normalized)
             || Self::is_windows_protected(&normalized)
             || Self::is_macos_protected(&normalized)
@@ -188,5 +257,14 @@ mod tests {
         assert!(!ProtectedPathEngine::is_protected("/home/user/Projects/Cleora/target"));
         assert!(!ProtectedPathEngine::is_protected("/home/user/Downloads/archive.zip"));
         assert!(!ProtectedPathEngine::is_protected("D:/Work/ReactApp/node_modules"));
+    }
+
+    #[test]
+    fn test_custom_user_locks_protect_nested_paths() {
+        ProtectedPathEngine::add_custom_protected_path("/home/user/Taxes2026");
+        assert!(ProtectedPathEngine::is_protected("/home/user/Taxes2026"));
+        assert!(ProtectedPathEngine::is_protected("/home/user/Taxes2026/receipts/q1.pdf"));
+        ProtectedPathEngine::remove_custom_protected_path("/home/user/Taxes2026");
+        assert!(!ProtectedPathEngine::is_protected("/home/user/Taxes2026/receipts/q1.pdf"));
     }
 }

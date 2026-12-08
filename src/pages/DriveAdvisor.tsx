@@ -1,6 +1,15 @@
 import React, { useEffect, useState } from 'react';
-import { apiGetSmartDriveReport, apiMoveFolderToDrive } from '../lib/ipc/commands';
-import type { SmartDriveReport, SmartPlacementRecommendation } from '../lib/ipc/types';
+import {
+  apiCatalogExternalDrive,
+  apiGetSmartDriveReport,
+  apiMoveFolderToDrive,
+  apiSearchExternalDriveCatalog,
+} from '../lib/ipc/commands';
+import type {
+  ExternalDriveCatalogRecord,
+  SmartDriveReport,
+  SmartPlacementRecommendation,
+} from '../lib/ipc/types';
 import { formatBytes, cleanDisplayText } from '../lib/format/bytes';
 import { ConfirmActionModal } from '../components/common/ConfirmActionModal';
 import {
@@ -14,6 +23,8 @@ import {
   Loader2,
   ArrowRight,
   Info,
+  Search,
+  Database,
 } from 'lucide-react';
 
 export const DriveAdvisorPage: React.FC = () => {
@@ -23,6 +34,9 @@ export const DriveAdvisorPage: React.FC = () => {
   const [minFreeGb, setMinFreeGb] = useState(10);
   const [allowRemovable, setAllowRemovable] = useState(false);
   const [movingId, setMovingId] = useState<string | null>(null);
+  const [catalogItems, setCatalogItems] = useState<ExternalDriveCatalogRecord[]>([]);
+  const [catalogQuery, setCatalogQuery] = useState('');
+  const [catalogingMount, setCatalogingMount] = useState<string | null>(null);
   const [banner, setBanner] = useState<{
     type: 'success' | 'error';
     title: string;
@@ -50,6 +64,8 @@ export const DriveAdvisorPage: React.FC = () => {
     try {
       const data = await apiGetSmartDriveReport(minFreePercent, minFreeGb, allowRemovable);
       setReport(data);
+      const cat = await apiSearchExternalDriveCatalog(catalogQuery || undefined);
+      setCatalogItems(cat);
     } catch (err: any) {
       setBanner({
         type: 'error',
@@ -458,6 +474,110 @@ export const DriveAdvisorPage: React.FC = () => {
           </div>
         </section>
       )}
+
+      {/* Offline External Drive Catalog (Searchable Even When Drives Are Unplugged) */}
+      <section className="space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="text-base font-bold text-text flex items-center gap-2">
+              <Database className="w-4 h-4 text-accent" />
+              <span>Offline External &amp; Secondary Drive Catalog</span>
+            </h2>
+            <p className="text-xs text-text-muted mt-0.5">
+              Snapshot top-level folders on any connected drive so you can still search where your archives live even after unplugging USB drives.
+            </p>
+          </div>
+          {report && (
+            <div className="flex flex-wrap items-center gap-2">
+              {report.drives
+                .filter((d) => !d.is_system_drive)
+                .map((d) => (
+                  <button
+                    key={d.volume.id}
+                    type="button"
+                    disabled={catalogingMount !== null}
+                    onClick={async () => {
+                      setCatalogingMount(d.volume.mount_point);
+                      try {
+                        const updated = await apiCatalogExternalDrive(
+                          d.volume.mount_point,
+                          d.volume.display_name
+                        );
+                        setCatalogItems(updated);
+                        setBanner({
+                          type: 'success',
+                          title: `Cataloged "${d.volume.display_name}"`,
+                          detail: `Saved top-level folder index for ${d.volume.mount_point} to offline SQLite catalog.`,
+                        });
+                      } catch (err: any) {
+                        setBanner({
+                          type: 'error',
+                          title: `Could not catalog "${d.volume.display_name}"`,
+                          detail: cleanDisplayText(err?.toString() || 'Catalog error'),
+                        });
+                      } finally {
+                        setCatalogingMount(null);
+                      }
+                    }}
+                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-input bg-surface border border-border hover:border-accent/50 text-xs font-semibold text-text cursor-pointer disabled:opacity-50"
+                  >
+                    {catalogingMount === d.volume.mount_point ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin text-accent" />
+                    ) : (
+                      <HardDrive className="w-3.5 h-3.5 text-accent" />
+                    )}
+                    <span>Catalog {cleanDisplayText(d.volume.display_name)}</span>
+                  </button>
+                ))}
+            </div>
+          )}
+        </div>
+
+        <div className="flex items-center gap-2">
+          <div className="relative flex-1">
+            <Search className="w-3.5 h-3.5 text-text-muted absolute left-3 top-1/2 -translate-y-1/2" />
+            <input
+              type="text"
+              value={catalogQuery}
+              onChange={async (e) => {
+                const q = e.target.value;
+                setCatalogQuery(q);
+                const res = await apiSearchExternalDriveCatalog(q || undefined).catch(() => []);
+                setCatalogItems(res);
+              }}
+              placeholder="Search across all cataloged external & secondary drives..."
+              aria-label="Search offline external drive catalog"
+              className="w-full pl-8 pr-3 py-2 rounded-input bg-surface border border-border text-xs text-text focus:outline-none focus:border-accent"
+            />
+          </div>
+        </div>
+
+        {catalogItems.length === 0 ? (
+          <div className="p-6 rounded-card bg-surface border border-border text-xs text-text-muted text-center">
+            No cataloged drive folders yet. Click <strong>Catalog &lt;Drive&gt;</strong> above to index any connected secondary or USB drive.
+          </div>
+        ) : (
+          <div className="rounded-card bg-surface border border-border divide-y divide-border/60 max-h-72 overflow-y-auto">
+            {catalogItems.map((item) => (
+              <div key={item.id} className="p-3 flex items-center justify-between gap-3 text-xs">
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2">
+                    <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-accent/15 text-accent">
+                      {item.volume_label}
+                    </span>
+                    <span className="font-mono text-text truncate">{item.folder_path}</span>
+                  </div>
+                  <div className="text-[10px] text-text-muted mt-0.5">
+                    {item.file_count.toLocaleString()} files • Indexed{' '}
+                    {new Date(item.cataloged_at).toLocaleDateString()}
+                  </div>
+                </div>
+                <span className="font-bold text-text shrink-0">{formatBytes(item.size_bytes)}</span>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
 
       <ConfirmActionModal
         isOpen={confirmModal.isOpen}

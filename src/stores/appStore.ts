@@ -17,6 +17,7 @@ export type AppView =
   | 'onboarding'
   | 'overview'
   | 'drive_advisor'
+  | 'compressor'
   | 'analyze'
   | 'scan_progress'
   | 'explorer'
@@ -35,9 +36,11 @@ export type AppView =
   | 'help';
 
 export type UiMode = 'simple' | 'pro';
+export type ThemePreference = 'dark' | 'light' | 'system';
 
 const UI_MODE_STORAGE_KEY = 'cleora_ui_mode';
 const ONBOARDING_STORAGE_KEY = 'cleora_onboarding_done';
+const THEME_STORAGE_KEY = 'cleora_theme_pref';
 
 function loadInitialUiMode(): UiMode {
   try {
@@ -57,6 +60,26 @@ function loadInitialOnboardingDone(): boolean {
   }
 }
 
+function resolveThemeAttr(pref: ThemePreference): 'dark' | 'light' {
+  if (pref === 'system') {
+    if (typeof window !== 'undefined' && window.matchMedia?.('(prefers-color-scheme: light)').matches) {
+      return 'light';
+    }
+    return 'dark';
+  }
+  return pref;
+}
+
+function loadInitialTheme(): ThemePreference {
+  try {
+    const saved = localStorage.getItem(THEME_STORAGE_KEY);
+    if (saved === 'dark' || saved === 'light' || saved === 'system') return saved;
+  } catch {
+    // ignore
+  }
+  return 'dark';
+}
+
 interface AppStore {
   activeView: AppView;
   setActiveView: (view: AppView) => void;
@@ -68,8 +91,9 @@ interface AppStore {
   completeOnboarding: (mode?: UiMode) => void;
   reopenOnboarding: () => void;
 
-  theme: 'dark' | 'light';
-  setTheme: (theme: 'dark' | 'light') => void;
+  theme: ThemePreference;
+  resolvedTheme: 'dark' | 'light';
+  setTheme: (theme: ThemePreference) => void;
   toggleTheme: () => void;
 
   homeDir: string;
@@ -116,6 +140,7 @@ interface AppStore {
 }
 
 const initialOnboardingDone = loadInitialOnboardingDone();
+const initialTheme = loadInitialTheme();
 
 export const useAppStore = create<AppStore>((set) => ({
   activeView: initialOnboardingDone ? 'overview' : 'onboarding',
@@ -149,16 +174,28 @@ export const useAppStore = create<AppStore>((set) => ({
   },
   reopenOnboarding: () => set({ activeView: 'onboarding' }),
 
-  theme: 'dark',
+  theme: initialTheme,
+  resolvedTheme: resolveThemeAttr(initialTheme),
   setTheme: (theme) => {
-    document.documentElement.setAttribute('data-theme', theme);
-    set({ theme });
+    const resolved = resolveThemeAttr(theme);
+    try {
+      localStorage.setItem(THEME_STORAGE_KEY, theme);
+    } catch {
+      // ignore
+    }
+    document.documentElement.setAttribute('data-theme', resolved);
+    set({ theme, resolvedTheme: resolved });
   },
   toggleTheme: () =>
     set((state) => {
-      const next = state.theme === 'dark' ? 'light' : 'dark';
+      const next: ThemePreference = state.resolvedTheme === 'dark' ? 'light' : 'dark';
+      try {
+        localStorage.setItem(THEME_STORAGE_KEY, next);
+      } catch {
+        // ignore
+      }
       document.documentElement.setAttribute('data-theme', next);
-      return { theme: next };
+      return { theme: next, resolvedTheme: next };
     }),
 
   homeDir: '',

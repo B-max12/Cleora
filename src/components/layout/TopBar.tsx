@@ -16,7 +16,7 @@ export const TopBar: React.FC = () => {
   const {
     activeView,
     uiMode,
-    theme,
+    resolvedTheme,
     toggleTheme,
     setActiveView,
     isScanning,
@@ -48,6 +48,7 @@ export const TopBar: React.FC = () => {
   const titleMap: Record<string, string> = {
     overview: 'Home',
     drive_advisor: 'Move Folders to Another Drive',
+    compressor: 'Lossless Space Compressor',
     analyze: 'Scan a Folder',
     scan_progress: 'Scanning Storage',
     explorer: 'Storage Map',
@@ -129,7 +130,7 @@ export const TopBar: React.FC = () => {
           aria-label="Toggle theme"
           className="w-8 h-8 rounded-input border border-border bg-surface-raised flex items-center justify-center text-text hover:text-accent transition-colors shrink-0 cursor-pointer"
         >
-          {theme === 'dark' ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+          {resolvedTheme === 'dark' ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
         </button>
       </div>
     </header>

@@ -194,6 +194,10 @@ impl DriveMover {
             false
         };
 
+        // Re-sync Linux XDG / Windows Known Folder pointers back to the restored location
+        Self::sync_xdg_known_folder(symlink_path, symlink_path);
+        Self::sync_windows_known_folder(symlink_path, symlink_path);
+
         Ok(MoveResult {
             source_path: target_dir.to_string_lossy().to_string(),
             target_path: symlink_path.to_string_lossy().to_string(),
@@ -253,7 +257,27 @@ impl DriveMover {
 
     #[cfg(windows)]
     fn create_dir_symlink(target: &Path, link_path: &Path) -> std::io::Result<()> {
-        std::os::windows::fs::symlink_dir(target, link_path)
+        // First try NTFS directory symlink; if Developer Mode / SeCreateSymbolicLinkPrivilege
+        // is unavailable, automatically fall back to a permissionless NTFS directory junction!
+        match std::os::windows::fs::symlink_dir(target, link_path) {
+            Ok(()) => Ok(()),
+            Err(symlink_err) => {
+                let status = std::process::Command::new("cmd")
+                    .args([
+                        "/C",
+                        "mklink",
+                        "/J",
+                        &link_path.to_string_lossy(),
+                        &target.to_string_lossy(),
+                    ])
+                    .status();
+                if status.map(|s| s.success()).unwrap_or(false) {
+                    Ok(())
+                } else {
+                    Err(symlink_err)
+                }
+            }
+        }
     }
 
     #[cfg(unix)]

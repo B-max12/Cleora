@@ -4,13 +4,18 @@ import {
   apiGetScheduleSettings,
   apiSetScheduleSettings,
   apiRunScheduledCleanupNow,
+  apiListCustomLocks,
+  apiAddCustomLock,
+  apiRemoveCustomLock,
+  apiPickDirectory,
 } from '../lib/ipc/commands';
 import { formatBytes } from '../lib/format/bytes';
-import type { ScheduleSettings } from '../lib/ipc/types';
+import type { CustomLockRecord, ScheduleSettings } from '../lib/ipc/types';
 import {
   ShieldCheck,
   Moon,
   Sun,
+  Monitor,
   Lock,
   CalendarClock,
   Sparkles,
@@ -18,20 +23,39 @@ import {
   BellRing,
   SlidersHorizontal,
   PlayCircle,
+  Plus,
+  Trash2,
+  FolderOpen,
 } from 'lucide-react';
 
 export const SettingsPage: React.FC = () => {
-  const { theme, toggleTheme, uiMode, setUiMode, reopenOnboarding } = useAppStore();
+  const { theme, setTheme, uiMode, setUiMode, reopenOnboarding } = useAppStore();
   const [schedule, setSchedule] = useState<ScheduleSettings>({
     enabled: false,
     frequency_days: 7,
     last_reclaimed_bytes: 0,
   });
   const [runningSchedule, setRunningSchedule] = useState(false);
+  const [customLocks, setCustomLocks] = useState<CustomLockRecord[]>([]);
+  const [newLockPath, setNewLockPath] = useState('');
 
   useEffect(() => {
     apiGetScheduleSettings().then(setSchedule).catch(() => {});
+    apiListCustomLocks().then(setCustomLocks).catch(() => {});
   }, []);
+
+  const handleAddLock = async () => {
+    const trimmed = newLockPath.trim();
+    if (!trimmed) return;
+    const updated = await apiAddCustomLock(trimmed, 'User Never-Touch Lock');
+    setCustomLocks(updated);
+    setNewLockPath('');
+  };
+
+  const handleRemoveLock = async (id: string) => {
+    const updated = await apiRemoveCustomLock(id);
+    setCustomLocks(updated);
+  };
 
   const handleToggleSchedule = async () => {
     const updated = await apiSetScheduleSettings(
@@ -222,26 +246,99 @@ export const SettingsPage: React.FC = () => {
         {/* Appearance */}
         <div className="p-6 rounded-card bg-surface border border-border space-y-4">
           <h3 className="text-sm font-bold text-text">Appearance and Theme</h3>
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
-              <div className="text-xs font-semibold text-text">Color Scheme</div>
+              <div className="text-xs font-semibold text-text">Color Scheme (Saved Automatically)</div>
               <div className="text-[11px] text-text-muted">
-                Engineered with OKLCH tokens for WCAG 2.2 AA contrast compliance
+                Choose Dark, Light, or follow your operating system automatically
               </div>
             </div>
+            <div className="flex items-center gap-1.5">
+              {(
+                [
+                  { id: 'dark', label: 'Dark', Icon: Moon },
+                  { id: 'light', label: 'Light', Icon: Sun },
+                  { id: 'system', label: 'System', Icon: Monitor },
+                ] as const
+              ).map(({ id, label, Icon }) => (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => setTheme(id)}
+                  className={`flex items-center gap-1.5 px-3 py-1.5 rounded-input border text-xs font-medium cursor-pointer transition-colors ${
+                    theme === id
+                      ? 'bg-accent text-accent-contrast border-accent'
+                      : 'bg-surface-raised border-border text-text hover:bg-border'
+                  }`}
+                >
+                  <Icon className="w-3.5 h-3.5" />
+                  <span>{label}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+
+        {/* User Custom "Never Touch" Protected Folders */}
+        <div className="p-6 rounded-card bg-surface border border-border space-y-4">
+          <div>
+            <h3 className="text-sm font-bold text-text flex items-center gap-2">
+              <Lock className="w-4 h-4 text-accent" />
+              <span>Custom &ldquo;Never Touch&rdquo; Locked Folders ({customLocks.length})</span>
+            </h3>
+            <p className="text-xs text-text-muted mt-0.5">
+              Pin any personal or work folder here so Cleora locks it across scans, duplicates, cleanups, moves, and compression.
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <input
+              type="text"
+              value={newLockPath}
+              onChange={(e) => setNewLockPath(e.target.value)}
+              placeholder="Folder path to lock permanently..."
+              aria-label="Folder path to add to custom Never Touch locks"
+              className="flex-1 min-w-[200px] px-3 py-2 rounded-input bg-surface-raised border border-border text-xs font-mono text-text focus:outline-none focus:border-accent"
+            />
             <button
               type="button"
-              onClick={toggleTheme}
-              className="flex items-center gap-2 px-3 py-1.5 rounded-input bg-surface-raised border border-border text-xs font-medium text-text hover:bg-border cursor-pointer"
+              onClick={async () => {
+                const picked = await apiPickDirectory();
+                if (picked) setNewLockPath(picked);
+              }}
+              className="flex items-center gap-1.5 px-3 py-2 rounded-input bg-surface-raised border border-border text-xs font-medium text-text cursor-pointer"
             >
-              {theme === 'dark' ? (
-                <Moon className="w-4 h-4 text-accent" />
-              ) : (
-                <Sun className="w-4 h-4 text-accent" />
-              )}
-              <span className="capitalize">{theme} Mode</span>
+              <FolderOpen className="w-3.5 h-3.5 text-accent" />
+              <span>Browse</span>
+            </button>
+            <button
+              type="button"
+              onClick={handleAddLock}
+              disabled={!newLockPath.trim()}
+              className="flex items-center gap-1.5 px-3.5 py-2 rounded-input bg-accent text-accent-contrast text-xs font-semibold disabled:opacity-50 cursor-pointer"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>Lock Folder</span>
             </button>
           </div>
+
+          {customLocks.length > 0 && (
+            <div className="rounded-input bg-surface-raised border border-border divide-y divide-border/60">
+              {customLocks.map((lock) => (
+                <div key={lock.id} className="p-3 flex items-center justify-between gap-3 text-xs">
+                  <span className="font-mono text-text break-all">{lock.path}</span>
+                  <button
+                    type="button"
+                    onClick={() => handleRemoveLock(lock.id)}
+                    aria-label={`Remove lock for ${lock.path}`}
+                    className="p-1.5 rounded text-text-muted hover:text-danger hover:bg-danger/10 cursor-pointer shrink-0"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
 
         {/* Safety & Recovery Preferences */}
@@ -302,12 +399,12 @@ export const SettingsPage: React.FC = () => {
               className="w-10 h-10 rounded-card object-contain shrink-0"
             />
             <div>
-              <div className="font-bold text-text text-sm">Cleora v0.2.0</div>
-              <div className="text-[11px] text-text-muted">Storage Advisor and Safe Cleanup Engine</div>
+              <div className="font-bold text-text text-sm">Cleora v0.3.0</div>
+              <div className="text-[11px] text-text-muted">Storage Advisor, Lossless Compressor &amp; Safe Cleanup Engine</div>
             </div>
           </div>
           <p>
-            <strong>Version:</strong> v0.2.0
+            <strong>Version:</strong> v0.3.0
           </p>
           <p>
             <strong>Developer:</strong> Aur Labs

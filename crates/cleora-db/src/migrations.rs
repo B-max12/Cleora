@@ -166,6 +166,41 @@ impl Migrator {
             );
 
             CREATE INDEX IF NOT EXISTS idx_snapshots_mount_time ON storage_snapshots(mount_point, recorded_at);
+
+            CREATE TABLE IF NOT EXISTS folder_snapshots (
+                id TEXT PRIMARY KEY,
+                snapshot_id TEXT NOT NULL,
+                folder_path TEXT NOT NULL,
+                size_bytes INTEGER NOT NULL,
+                recorded_at TEXT NOT NULL
+            );
+
+            CREATE INDEX IF NOT EXISTS idx_folder_snapshots_path_time ON folder_snapshots(folder_path, recorded_at);
+
+            CREATE TABLE IF NOT EXISTS frozen_projects (
+                id TEXT PRIMARY KEY,
+                name TEXT NOT NULL,
+                original_path TEXT NOT NULL,
+                archive_path TEXT NOT NULL,
+                original_bytes INTEGER NOT NULL,
+                archive_bytes INTEGER NOT NULL,
+                stripped_caches_json TEXT NOT NULL,
+                blake3_hash TEXT NOT NULL,
+                frozen_at TEXT NOT NULL,
+                status TEXT NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS external_drive_catalog (
+                id TEXT PRIMARY KEY,
+                volume_label TEXT NOT NULL,
+                volume_mount TEXT NOT NULL,
+                folder_path TEXT NOT NULL,
+                size_bytes INTEGER NOT NULL,
+                file_count INTEGER NOT NULL DEFAULT 0,
+                cataloged_at TEXT NOT NULL
+            );
+
+            CREATE INDEX IF NOT EXISTS idx_ext_catalog_label ON external_drive_catalog(volume_label);
             "#,
         )?;
 

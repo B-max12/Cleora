@@ -282,7 +282,28 @@ impl ToolRunner {
                 .map(|s| s.success())
                 .unwrap_or(false)
         }
-        #[cfg(not(target_os = "macos"))]
+        #[cfg(target_os = "windows")]
+        {
+            let safe_title = title.replace('\'', "''");
+            let safe_body = body.replace('\'', "''");
+            let ps = format!(
+                "Add-Type -AssemblyName System.Windows.Forms; \
+                 $n = New-Object System.Windows.Forms.NotifyIcon; \
+                 $n.Icon = [System.Drawing.SystemIcons]::Information; \
+                 $n.BalloonTipTitle = '{safe_title}'; \
+                 $n.BalloonTipText = '{safe_body}'; \
+                 $n.Visible = $true; \
+                 $n.ShowBalloonTip(5000); \
+                 Start-Sleep -Milliseconds 1500; \
+                 $n.Dispose()"
+            );
+            Command::new("powershell")
+                .args(["-NoProfile", "-WindowStyle", "Hidden", "-Command", &ps])
+                .status()
+                .map(|s| s.success())
+                .unwrap_or(false)
+        }
+        #[cfg(not(any(target_os = "macos", target_os = "windows")))]
         {
             Command::new("notify-send")
                 .args(["--app-name=Cleora", title, body])

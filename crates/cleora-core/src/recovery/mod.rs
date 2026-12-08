@@ -26,6 +26,19 @@ impl RecoveryManager {
         target_path: &Path,
         allow_alternative: bool,
     ) -> Result<PathBuf, CoreError> {
+        let source_str = source_path.to_string_lossy();
+        if source_str.starts_with("recycle_bin://") {
+            let restored = cleora_platform::TrashProvider::restore_native_recycle_bin(&source_str)
+                .map_err(|e| CoreError::NotFound(e.to_string()))?;
+            if restored {
+                return Ok(target_path.to_path_buf());
+            }
+            return Err(CoreError::NotFound(format!(
+                "Native Recycle Bin item could not be restored: {}",
+                target_path.display()
+            )));
+        }
+
         if !source_path.exists() {
             return Err(CoreError::NotFound(format!(
                 "Recovery source does not exist: {}",

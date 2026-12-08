@@ -84,14 +84,61 @@ impl TrashProvider {
         }
         #[cfg(not(target_os = "linux"))]
         {
+            // Prefer native OS Recycle Bin (Windows IFileOperation) / Finder Trash (macOS).
+            // Fall back to a collision-safe cleora_trash directory if native trash fails
+            // (for example on ephemeral volumes without a Recycle Bin).
+            if trash::delete(target_path).is_ok() {
+                return Ok(PathBuf::from(format!(
+                    "recycle_bin://{}",
+                    target_path.to_string_lossy()
+                )));
+            }
             let file_name = target_path
                 .file_name()
                 .ok_or(TrashError::TrashUnavailable)?;
             let trash_dir = std::env::temp_dir().join("cleora_trash");
             fs::create_dir_all(&trash_dir)?;
-            let dest = trash_dir.join(file_name);
+            let mut dest = trash_dir.join(file_name);
+            let mut counter = 1u32;
+            while dest.exists() || fs::symlink_metadata(&dest).is_ok() {
+                let stem = target_path.file_stem().unwrap_or_default().to_string_lossy();
+                let ext = target_path
+                    .extension()
+                    .map(|e| format!(".{}", e.to_string_lossy()))
+                    .unwrap_or_default();
+                dest = trash_dir.join(format!("{stem}_{counter}{ext}"));
+                counter += 1;
+            }
             Self::move_path_safe(target_path, &dest)?;
             Ok(dest)
+        }
+    }
+
+    /// Restores an item from native Windows Recycle Bin / macOS Trash when tracked with
+    /// the `recycle_bin://` URI marker. Returns `Ok(true)` if handled natively.
+    pub fn restore_native_recycle_bin(marker: &str) -> Result<bool, TrashError> {
+        let Some(orig_str) = marker.strip_prefix("recycle_bin://") else {
+            return Ok(false);
+        };
+        #[cfg(target_os = "windows")]
+        {
+            let target = PathBuf::from(orig_str);
+            let items = trash::os_limited::list().map_err(|_| TrashError::TrashUnavailable)?;
+            let matched: Vec<_> = items
+                .into_iter()
+                .filter(|item| item.original_path() == target)
+                .collect();
+            if matched.is_empty() {
+                return Err(TrashError::NotFound(orig_str.to_string()));
+            }
+            trash::os_limited::restore_all(matched)
+                .map_err(|e| TrashError::Io(std::io::Error::other(e.to_string())))?;
+            Ok(true)
+        }
+        #[cfg(not(target_os = "windows"))]
+        {
+            let _ = orig_str;
+            Ok(false)
         }
     }
 
