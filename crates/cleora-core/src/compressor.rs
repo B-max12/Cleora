@@ -654,6 +654,7 @@ impl LosslessCompressor {
         }
     }
 
+    #[cfg(not(target_os = "macos"))]
     fn allocated_tree_bytes(path: &Path) -> u64 {
         if path.is_file() {
             return Self::allocated_disk_bytes(path);
