@@ -1,4 +1,5 @@
 use cleora_db::FolderSnapshotRecord;
+#[cfg(target_os = "linux")]
 use cleora_platform::ToolRunner;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -351,7 +352,7 @@ impl DeepForensics {
         }
         #[cfg(not(target_os = "windows"))]
         {
-            let _ = (installed_app_names, ToolRunner::home_dir);
+            let _ = installed_app_names;
         }
 
         items.sort_by_key(|i| std::cmp::Reverse(i.size_bytes));

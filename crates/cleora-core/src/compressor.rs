@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 use std::fs::{self, File};
 use std::io::{BufReader, BufWriter, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
+#[cfg(not(target_os = "macos"))]
 use std::process::Command;
 
 /// A candidate file or folder evaluated for lossless space savings.
@@ -554,60 +555,63 @@ impl LosslessCompressor {
         if !path.exists() {
             return Err(format!("Path does not exist: {}", path.display()));
         }
-        let before_alloc = Self::allocated_tree_bytes(path);
-
-        #[cfg(target_os = "windows")]
-        {
-            let mut args = vec!["/C".to_string(), "/EXE:LZX".to_string()];
-            if path.is_dir() {
-                args.push(format!("/S:{}", path.to_string_lossy()));
-            } else {
-                args.push(path.to_string_lossy().to_string());
-            }
-            let out = Command::new("compact")
-                .args(&args)
-                .output()
-                .map_err(|e| format!("Windows compact.exe failed: {e}"))?;
-            if !out.status.success() {
-                return Err(String::from_utf8_lossy(&out.stderr).to_string());
-            }
-        }
-        #[cfg(target_os = "linux")]
-        {
-            let (supported, fs_label) = Self::detect_os_transparent_support(path);
-            if !supported {
-                return Err(format!(
-                    "In-place OS compression is only supported on Btrfs on Linux (detected: {fs_label}). Use BLAKE3-verified .zst compression for ext4/other drives."
-                ));
-            }
-            let _ = Command::new("chattr")
-                .args(["+c", &path.to_string_lossy()])
-                .status();
-            let out = Command::new("btrfs")
-                .args(["filesystem", "defragment", "-r", "-czstd", &path.to_string_lossy()])
-                .output()
-                .map_err(|e| format!("btrfs defragment failed: {e}"))?;
-            if !out.status.success() {
-                return Err(String::from_utf8_lossy(&out.stderr).to_string());
-            }
-        }
         #[cfg(target_os = "macos")]
         {
-            return Err("Transparent in-place OS compression is handled automatically by APFS on macOS; use verified .zst compression for cold files.".into());
+            Err("Transparent in-place OS compression is handled automatically by APFS on macOS; use verified .zst compression for cold files.".into())
         }
+        #[cfg(not(target_os = "macos"))]
+        {
+            let before_alloc = Self::allocated_tree_bytes(path);
 
-        let after_alloc = Self::allocated_tree_bytes(path);
-        Ok(CompressionResult {
-            original_path: path.to_string_lossy().to_string(),
-            output_path: path.to_string_lossy().to_string(),
-            method: "os_transparent".into(),
-            original_bytes: before_alloc,
-            compressed_bytes: after_alloc,
-            bytes_saved: before_alloc.saturating_sub(after_alloc),
-            verified_blake3: "transparent-in-place".into(),
-            original_trashed: false,
-            note: "Transparent OS compression applied in-place — all apps keep opening these files normally.".into(),
-        })
+            #[cfg(target_os = "windows")]
+            {
+                let mut args = vec!["/C".to_string(), "/EXE:LZX".to_string()];
+                if path.is_dir() {
+                    args.push(format!("/S:{}", path.to_string_lossy()));
+                } else {
+                    args.push(path.to_string_lossy().to_string());
+                }
+                let out = Command::new("compact")
+                    .args(&args)
+                    .output()
+                    .map_err(|e| format!("Windows compact.exe failed: {e}"))?;
+                if !out.status.success() {
+                    return Err(String::from_utf8_lossy(&out.stderr).to_string());
+                }
+            }
+            #[cfg(target_os = "linux")]
+            {
+                let (supported, fs_label) = Self::detect_os_transparent_support(path);
+                if !supported {
+                    return Err(format!(
+                        "In-place OS compression is only supported on Btrfs on Linux (detected: {fs_label}). Use BLAKE3-verified .zst compression for ext4/other drives."
+                    ));
+                }
+                let _ = Command::new("chattr")
+                    .args(["+c", &path.to_string_lossy()])
+                    .status();
+                let out = Command::new("btrfs")
+                    .args(["filesystem", "defragment", "-r", "-czstd", &path.to_string_lossy()])
+                    .output()
+                    .map_err(|e| format!("btrfs defragment failed: {e}"))?;
+                if !out.status.success() {
+                    return Err(String::from_utf8_lossy(&out.stderr).to_string());
+                }
+            }
+
+            let after_alloc = Self::allocated_tree_bytes(path);
+            Ok(CompressionResult {
+                original_path: path.to_string_lossy().to_string(),
+                output_path: path.to_string_lossy().to_string(),
+                method: "os_transparent".into(),
+                original_bytes: before_alloc,
+                compressed_bytes: after_alloc,
+                bytes_saved: before_alloc.saturating_sub(after_alloc),
+                verified_blake3: "transparent-in-place".into(),
+                original_trashed: false,
+                note: "Transparent OS compression applied in-place — all apps keep opening these files normally.".into(),
+            })
+        }
     }
 
     pub fn detect_os_transparent_support(path: &Path) -> (bool, String) {
