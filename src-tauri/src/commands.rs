@@ -15,15 +15,17 @@ use cleora_core::mover::{DriveMover, MoveResult};
 use cleora_core::planning::{CleanupPlan, PlanBuilder, PlanItem};
 use cleora_core::privacy::{PrivacyAuditReport, PrivacyAuditor};
 use cleora_core::recovery::RecoveryManager;
-use cleora_core::scan::{ScanProgress, ScanResult, Scanner};
+use cleora_core::scan::{ScanOptions, ScanProgress, ScanResult, ScanTreeBatch, Scanner};
 use cleora_core::storage_intel::{
     FolderComparisonReport, StorageIntelligence, StorageIntelligenceReport,
 };
+use cleora_core::worktrees::{WorktreeInspector, WorktreeScanReport};
 use cleora_platform::{
-    AllowlistedActionSpec, InstalledSoftware, SoftwareInventoryProvider, StartupEntry,
-    StartupMonitor, SystemHealthProvider, SystemHealthReport, ToolExecutionResult, ToolRunner,
-    VolumeInfo, VolumeProvider,
+    AllowlistedActionSpec, AutostartManager, InstalledSoftware, SoftwareInventoryProvider,
+    StartupEntry, StartupMonitor, SystemHealthProvider, SystemHealthReport, ToolExecutionResult,
+    ToolRunner, UpdateCheckResult, UpdateChecker, VolumeInfo, VolumeProvider,
 };
+use tauri::Manager;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering;
@@ -58,7 +60,7 @@ pub fn get_system_overview(_state: State<'_, AppState>) -> SystemOverview {
     let home_dir = SpaceHogAdvisor::home_dir().to_string_lossy().to_string();
     SystemOverview {
         app_name: "Cleora".into(),
-        app_version: "0.3.0".into(),
+        app_version: "0.4.0".into(),
         os_name: std::env::consts::OS.to_string(),
         detected_os_label: ToolRunner::detect_os_label(),
         detected_package_managers: ToolRunner::detect_package_managers(),
@@ -157,13 +159,18 @@ pub async fn get_system_audit(
     .map_err(|e| e.to_string())?;
 
     *state.latest_audit.lock().unwrap() = Some((Instant::now(), extra_clone, report.clone()));
+    if report.quick_win_estimated_bytes > 0 {
+        *state.tray_reclaimable_bytes.lock().unwrap() = report.quick_win_estimated_bytes;
+    }
     Ok(report)
 }
 
 #[tauri::command]
 pub async fn start_scan(
     path: String,
-    _mode: String,
+    mode: String,
+    cross_mount_boundary: Option<bool>,
+    fold_small_files: Option<bool>,
     app: AppHandle,
     state: State<'_, AppState>,
 ) -> Result<ScanResult, String> {
@@ -175,19 +182,36 @@ pub async fn start_scan(
     let scan_id = uuid::Uuid::new_v4().to_string();
     state.active_scan_cancel.store(false, Ordering::Relaxed);
 
-    let _ = cleora_db::ScanRepository::create_session(&state.db, &scan_id, &_mode, &path);
+    let _ = cleora_db::ScanRepository::create_session(&state.db, &scan_id, &mode, &path);
 
     let cancel_token = state.active_scan_cancel.clone();
-    let app_handle = app.clone();
+    let app_handle_prog = app.clone();
+    let app_handle_batch = app.clone();
     let scan_id_cloned = scan_id.clone();
 
+    let options = ScanOptions {
+        root_paths: vec![target_path.clone()],
+        mode,
+        cross_mount_boundary: cross_mount_boundary.unwrap_or(false),
+        excludes: Vec::new(),
+        fold_small_files_under_bytes: if fold_small_files.unwrap_or(true) {
+            1_048_576
+        } else {
+            0
+        },
+    };
+
     let mut result = tokio::task::spawn_blocking(move || {
-        Scanner::scan_directory(
+        Scanner::scan_directory_with_options(
             &scan_id_cloned,
             &target_path,
+            &options,
             cancel_token,
             |prog: ScanProgress| {
-                let _ = app_handle.emit("scan:progress", prog);
+                let _ = app_handle_prog.emit("scan:progress", prog);
+            },
+            |batch: ScanTreeBatch| {
+                let _ = app_handle_batch.emit("scan:batch", batch);
             },
         )
     })
@@ -211,12 +235,30 @@ pub async fn start_scan(
     let classifier = Classifier::new();
     let suggestions = classifier.classify_entries(&result.entries);
 
-    let candidate_file_paths: Vec<PathBuf> = result
-        .entries
+    let reclaimable_est: u64 = suggestions
         .iter()
-        .filter(|e| !e.is_dir && !e.is_symlink && !e.is_protected && e.size_bytes >= 100 * 1024)
-        .map(|e| e.path.clone())
-        .collect();
+        .filter(|s| {
+            matches!(
+                s.risk,
+                cleora_policy::RiskLevel::R1Low | cleora_policy::RiskLevel::R2Moderate
+            )
+        })
+        .map(|s| s.logical_bytes)
+        .sum();
+    if reclaimable_est > 0 {
+        *state.tray_reclaimable_bytes.lock().unwrap() = reclaimable_est;
+    }
+
+    let candidate_file_paths: Vec<PathBuf> = if !result.duplicate_candidates.is_empty() {
+        result.duplicate_candidates.clone()
+    } else {
+        result
+            .entries
+            .iter()
+            .filter(|e| !e.is_dir && !e.is_symlink && !e.is_protected && e.size_bytes >= 100 * 1024)
+            .map(|e| e.path.clone())
+            .collect()
+    };
 
     let duplicates = tokio::task::spawn_blocking(move || {
         DuplicateDetector::find_exact_duplicates_with_min_size(&candidate_file_paths, 100 * 1024)
@@ -1105,4 +1147,131 @@ pub fn search_external_drive_catalog(
 ) -> Result<Vec<cleora_db::ExternalDriveCatalogRecord>, String> {
     cleora_db::ScanRepository::list_external_drive_catalog(&state.db, query.as_deref())
         .map_err(|e| e.to_string())
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct TraySummary {
+    pub app_version: String,
+    pub mount_point: String,
+    pub display_name: String,
+    pub capacity_bytes: u64,
+    pub used_bytes: u64,
+    pub available_bytes: u64,
+    pub reclaimable_bytes: u64,
+    pub autostart_enabled: bool,
+    pub volumes: Vec<VolumeInfo>,
+}
+
+#[tauri::command]
+pub async fn scan_git_worktrees(
+    root_path: Option<String>,
+    check_github_prs: Option<bool>,
+) -> Result<WorktreeScanReport, String> {
+    let root = root_path
+        .map(PathBuf::from)
+        .filter(|p| p.is_dir())
+        .unwrap_or_else(SpaceHogAdvisor::home_dir);
+    let check_prs = check_github_prs.unwrap_or(false);
+    tokio::task::spawn_blocking(move || WorktreeInspector::scan_worktrees(&root, check_prs))
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn remove_git_worktree(
+    worktree_path: String,
+    state: State<'_, AppState>,
+) -> Result<String, String> {
+    let target = PathBuf::from(&worktree_path);
+    let msg = tokio::task::spawn_blocking(move || WorktreeInspector::remove_clean_worktree(&target))
+        .await
+        .map_err(|e| e.to_string())??;
+
+    let now = chrono::Utc::now().to_rfc3339();
+    let _ = cleora_db::ScanRepository::record_journal_entry(
+        &state.db,
+        &cleora_db::JournalEntry {
+            id: uuid::Uuid::new_v4().to_string(),
+            operation_type: "git_worktree_remove".into(),
+            status: "completed".into(),
+            source_path: worktree_path,
+            destination_path: None,
+            bytes_expected: 0,
+            bytes_verified: 0,
+            recovery_note: Some(msg.clone()),
+            created_at: now.clone(),
+            updated_at: now,
+        },
+    );
+    state.invalidate_audit_cache();
+    Ok(msg)
+}
+
+#[tauri::command]
+pub fn get_autostart_enabled() -> bool {
+    AutostartManager::is_enabled()
+}
+
+#[tauri::command]
+pub fn set_autostart_enabled(enabled: bool) -> Result<bool, String> {
+    AutostartManager::set_enabled(enabled)
+}
+
+#[tauri::command]
+pub async fn check_for_updates() -> Result<UpdateCheckResult, String> {
+    tokio::task::spawn_blocking(|| {
+        UpdateChecker::check_github_release("0.4.0", "B-max12", "Cleora")
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub fn get_tray_summary(state: State<'_, AppState>) -> TraySummary {
+    let volumes = VolumeProvider::list_volumes();
+    let primary = volumes
+        .iter()
+        .find(|v| !v.is_network && v.capacity_bytes > 0)
+        .or_else(|| volumes.first());
+
+    let (mount_point, display_name, capacity_bytes, available_bytes) = primary
+        .map(|v| {
+            (
+                v.mount_point.clone(),
+                v.display_name.clone(),
+                v.capacity_bytes,
+                v.available_bytes,
+            )
+        })
+        .unwrap_or_else(|| ("/".into(), "Primary Drive".into(), 0, 0));
+
+    let used_bytes = capacity_bytes.saturating_sub(available_bytes);
+    let reclaimable_bytes = *state.tray_reclaimable_bytes.lock().unwrap();
+
+    TraySummary {
+        app_version: "0.4.0".into(),
+        mount_point,
+        display_name,
+        capacity_bytes,
+        used_bytes,
+        available_bytes,
+        reclaimable_bytes,
+        autostart_enabled: AutostartManager::is_enabled(),
+        volumes,
+    }
+}
+
+#[tauri::command]
+pub fn open_main_window(view: Option<String>, app: AppHandle) {
+    if let Some(popover) = app.get_webview_window("tray-popover") {
+        let _ = popover.hide();
+    }
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.show();
+        let _ = window.unminimize();
+        let _ = window.set_focus();
+        if let Some(v) = view {
+            let _ = app.emit("tray:navigate", v);
+        }
+    }
 }

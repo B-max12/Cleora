@@ -1,0 +1,21 @@
+# Maintainer: Aur Labs <https://github.com/B-max12/Cleora>
+pkgname=cleora-bin
+pkgver=0.4.0
+pkgrel=1
+pkgdesc="Offline-first storage advisor, liquid-glass disk map, lossless compressor & safe cleanup engine"
+arch=('x86_64')
+url="https://github.com/B-max12/Cleora"
+license=('MIT' 'Apache-2.0')
+depends=('gtk3' 'webkit2gtk-4.1' 'libayatana-appindicator' 'librsvg')
+optdepends=('git: hardened Git worktree inspection'
+            'github-cli: optional GitHub PR merge-status verdicts'
+            'btrfs-progs: Btrfs transparent Zstd compression')
+provides=('cleora')
+conflicts=('cleora')
+options=('!strip')
+source_x86_64=("https://github.com/B-max12/Cleora/releases/download/v${pkgver}/Cleora_${pkgver}_amd64.deb")
+sha256sums_x86_64=('SKIP')
+
+package() {
+  bsdtar -xf "${srcdir}/data.tar."* -C "${pkgdir}/"
+}

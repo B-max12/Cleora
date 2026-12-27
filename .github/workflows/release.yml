@@ -82,14 +82,33 @@ jobs:
           releaseBody: |
             ## Cleora v__VERSION__
 
-            See what fills your disk and clean it up safely — 100% offline.
+            See what fills your disk, shrink large files with zero data loss, and clean up safely — 100% offline.
 
             ### Downloads
-            - **Linux**: `.AppImage` (universal), `.deb` (Ubuntu/Debian), `.rpm` (Fedora/openSUSE)
-            - **Windows**: `.exe` (Setup) or `.msi` installer
-            - **macOS**: `.dmg` for Apple Silicon (`aarch64`) or Intel (`x64`)
+            - **Linux**: `.AppImage` (universal), `.deb` (Ubuntu/Debian), `.rpm` (Fedora/openSUSE), or Arch AUR (`packaging/aur/PKGBUILD`)
+            - **Windows**: `.exe` (Setup), `.msi` installer, or Winget (`packaging/winget/AurLabs.Cleora.yaml`)
+            - **macOS**: `.dmg` for Apple Silicon (`aarch64`) or Intel (`x64`), or Homebrew Cask (`packaging/homebrew/cleora.rb`)
+            - **Checksums**: Verified `SHA256SUMS.txt` attached to every release.
 
             See the full changelog in `RELEASE_NOTES.md`.
           releaseDraft: ${{ github.event_name == 'workflow_dispatch' && inputs.draft || false }}
           prerelease: false
           args: ${{ matrix.args }}
+
+  publish-checksums:
+    name: Generate & Attach SHA256SUMS.txt
+    needs: publish-tauri
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Download release assets and upload SHA256SUMS.txt
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG_NAME: ${{ github.ref_name }}
+        run: |
+          mkdir -p release-assets
+          gh release download "$TAG_NAME" --dir release-assets --clobber
+          cd release-assets
+          rm -f SHA256SUMS.txt
+          sha256sum * > SHA256SUMS.txt
+          gh release upload "$TAG_NAME" SHA256SUMS.txt --clobber

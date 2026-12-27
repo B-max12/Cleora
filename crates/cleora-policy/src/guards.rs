@@ -11,11 +11,31 @@ pub enum GitWorktreeStatus {
 /// VCS Dirty Workspace Verification Guard (SB-03).
 ///
 /// Inspects candidate paths to verify whether the enclosing Git worktree
-/// is dirty. Deleting build artifacts in a dirty worktree might discard
-/// uncommitted working state, so detections are downgraded or flagged.
+/// is dirty. Uses hardened read-only git flags (`--no-optional-locks`,
+/// `core.hooksPath=/dev/null`, `core.fsmonitor=false`, `GIT_NO_LAZY_FETCH=1`,
+/// `GIT_ALLOW_PROTOCOL=`) so untrusted repos cannot run hooks or network fetches.
 pub struct GitGuard;
 
 impl GitGuard {
+    /// Builds a hardened read-only `git` command targeting `repo_dir`.
+    pub fn hardened_git_command(repo_dir: &Path, args: &[&str]) -> Command {
+        let mut cmd = Command::new("git");
+        cmd.env("GIT_NO_LAZY_FETCH", "1")
+            .env("GIT_ALLOW_PROTOCOL", "")
+            .env("GIT_TERMINAL_PROMPT", "0")
+            .args([
+                "--no-optional-locks",
+                "-c",
+                "core.fsmonitor=false",
+                "-c",
+                "core.hooksPath=/dev/null",
+                "-C",
+            ])
+            .arg(repo_dir)
+            .args(args);
+        cmd
+    }
+
     /// Checks whether the repository enclosing `path` has uncommitted changes.
     /// Non-blocking, fails safe to `Clean` or `NotARepository` on any command failure.
     pub fn check_worktree_status(path: &Path) -> GitWorktreeStatus {
@@ -33,12 +53,7 @@ impl GitGuard {
             return GitWorktreeStatus::NotARepository;
         };
 
-        let output = match Command::new("git")
-            .arg("-C")
-            .arg(repo_dir)
-            .arg("status")
-            .arg("--porcelain")
-            .output()
+        let output = match Self::hardened_git_command(repo_dir, &["status", "--porcelain"]).output()
         {
             Ok(out) => out,
             Err(_) => return GitWorktreeStatus::Clean,
@@ -74,4 +89,3 @@ mod tests {
         assert_eq!(status, GitWorktreeStatus::NotARepository);
     }
 }
-

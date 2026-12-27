@@ -24,7 +24,48 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .manage(app_state)
         .setup(|app| {
+            // If launched at login with --minimized, keep main window hidden in tray
+            let start_minimized = std::env::args().any(|a| a == "--minimized");
+            if start_minimized
+                && let Some(main_win) = app.get_webview_window("main")
+            {
+                let _ = main_win.hide();
+            }
+
+            // Create compact frameless Mini Disk-Meter Tray Popover window (hidden by default)
+            if let Ok(popover) = tauri::WebviewWindowBuilder::new(
+                app,
+                "tray-popover",
+                tauri::WebviewUrl::App("index.html?mode=tray".into()),
+            )
+            .title("Cleora Mini Meter")
+            .inner_size(368.0, 440.0)
+            .resizable(false)
+            .decorations(false)
+            .always_on_top(true)
+            .skip_taskbar(true)
+            .visible(false)
+            .build()
+            {
+                let pop_clone = popover.clone();
+                popover.on_window_event(move |event| {
+                    if let tauri::WindowEvent::Focused(false) = event {
+                        let _ = pop_clone.hide();
+                    }
+                });
+            }
+
             let vols = cleora_platform::VolumeProvider::list_volumes();
+            let initial_free = vols
+                .iter()
+                .find(|v| !v.is_network && v.capacity_bytes > 0)
+                .or_else(|| vols.first())
+                .map(|v| v.available_bytes);
+            if let Some(free_b) = initial_free {
+                let st = app.state::<AppState>();
+                *st.last_tray_free_bytes.lock().unwrap() = Some(free_b);
+            }
+
             let drive_status_label = vols
                 .first()
                 .map(|v| {
@@ -35,24 +76,54 @@ pub fn run() {
 
             let status_item = MenuItem::with_id(app, "status", drive_status_label, false, None::<&str>)?;
             let sep = PredefinedMenuItem::separator(app)?;
-            let show_item = MenuItem::with_id(app, "show", "Show Cleora", true, None::<&str>)?;
+            let popover_item = MenuItem::with_id(app, "popover", "Mini Disk Meter", true, None::<&str>)?;
+            let show_item = MenuItem::with_id(app, "show", "Open Cleora", true, None::<&str>)?;
+            let map_item = MenuItem::with_id(app, "map", "Open Storage Map", true, None::<&str>)?;
             let cleanup_item = MenuItem::with_id(app, "cleanup", "Open Clean Up Hub", true, None::<&str>)?;
             let compress_item = MenuItem::with_id(app, "compress", "Open Lossless Compressor", true, None::<&str>)?;
             let quit_item = MenuItem::with_id(app, "quit", "Quit Cleora", true, None::<&str>)?;
             let menu = Menu::with_items(
                 app,
-                &[&status_item, &sep, &show_item, &cleanup_item, &compress_item, &quit_item],
+                &[
+                    &status_item,
+                    &sep,
+                    &popover_item,
+                    &show_item,
+                    &map_item,
+                    &cleanup_item,
+                    &compress_item,
+                    &quit_item,
+                ],
             )?;
 
             let mut tray_builder = TrayIconBuilder::with_id("cleora-tray")
                 .menu(&menu)
-                .tooltip("Cleora v0.3.0")
+                .tooltip("Cleora v0.4.0 — Offline Storage Advisor")
                 .on_menu_event(|app, event| match event.id.as_ref() {
+                    "popover" => {
+                        if let Some(pop) = app.get_webview_window("tray-popover") {
+                            let is_vis = pop.is_visible().unwrap_or(false);
+                            if is_vis {
+                                let _ = pop.hide();
+                            } else {
+                                let _ = pop.show();
+                                let _ = pop.set_focus();
+                            }
+                        }
+                    }
                     "show" => {
                         if let Some(window) = app.get_webview_window("main") {
                             let _ = window.show();
                             let _ = window.unminimize();
                             let _ = window.set_focus();
+                        }
+                    }
+                    "map" => {
+                        if let Some(window) = app.get_webview_window("main") {
+                            let _ = window.show();
+                            let _ = window.unminimize();
+                            let _ = window.set_focus();
+                            let _ = app.emit("tray:navigate", "explorer");
                         }
                     }
                     "cleanup" => {
@@ -84,7 +155,14 @@ pub fn run() {
                     } = event
                     {
                         let app = tray.app_handle();
-                        if let Some(window) = app.get_webview_window("main") {
+                        if let Some(pop) = app.get_webview_window("tray-popover") {
+                            if pop.is_visible().unwrap_or(false) {
+                                let _ = pop.hide();
+                            } else {
+                                let _ = pop.show();
+                                let _ = pop.set_focus();
+                            }
+                        } else if let Some(window) = app.get_webview_window("main") {
                             let _ = window.show();
                             let _ = window.unminimize();
                             let _ = window.set_focus();
@@ -96,30 +174,86 @@ pub fn run() {
                 tray_builder = tray_builder.icon(icon.clone());
             }
 
-            let _tray = tray_builder.build(app)?;
+            let tray = tray_builder.build(app)?;
 
-            // Lightweight local background automation & storage alert monitor
+            // Lightweight local tray free-space refresh (60s), 10 GB drop alert, and scheduled reminder
             let app_handle = app.handle().clone();
+            let status_item_bg = status_item.clone();
+            let tray_bg = tray.clone();
             tauri::async_runtime::spawn(async move {
+                const DROP_ALERT_THRESHOLD_BYTES: u64 = 10 * 1_073_741_824; // 10 GiB
+                let mut tick: u64 = 0;
+
                 loop {
-                    tokio::time::sleep(std::time::Duration::from_secs(6 * 3600)).await;
+                    tokio::time::sleep(std::time::Duration::from_secs(60)).await;
+                    tick = tick.wrapping_add(1);
+
                     let st = app_handle.state::<AppState>();
-                    let sched = st.schedule_settings.lock().unwrap().clone();
-                    if sched.enabled {
-                        let should_notify = sched
-                            .last_run_at
-                            .as_deref()
-                            .and_then(|s| chrono::DateTime::parse_from_rfc3339(s).ok())
-                            .map(|dt| {
-                                (chrono::Utc::now() - dt.with_timezone(&chrono::Utc)).num_days()
-                                    >= i64::from(sched.frequency_days)
-                            })
-                            .unwrap_or(true);
-                        if should_notify {
-                            let _ = cleora_platform::ToolRunner::send_desktop_notification(
-                                "Cleora: Scheduled Storage Check",
-                                "Your scheduled cleanup reminder is ready in Settings.",
-                            );
+                    let vols = cleora_platform::VolumeProvider::list_volumes();
+                    if let Some(primary) = vols
+                        .iter()
+                        .find(|v| !v.is_network && v.capacity_bytes > 0)
+                        .or_else(|| vols.first())
+                    {
+                        let free_gb = (primary.available_bytes as f64) / 1_073_741_824.0;
+                        let reclaimable = *st.tray_reclaimable_bytes.lock().unwrap();
+                        let label = if reclaimable >= 100 * 1_048_576 {
+                            let rec_gb = (reclaimable as f64) / 1_073_741_824.0;
+                            format!(
+                                "Drive {}: {:.1} GB free | ~{:.1} GB reclaimable",
+                                primary.mount_point, free_gb, rec_gb
+                            )
+                        } else {
+                            format!("Main Drive: {:.1} GB free ({})", free_gb, primary.mount_point)
+                        };
+                        let _ = status_item_bg.set_text(&label);
+                        let _ = tray_bg.set_tooltip(Some(format!("Cleora v0.4.0 — {label}")));
+
+                        let mut last_free_guard = st.last_tray_free_bytes.lock().unwrap();
+                        if let Some(prev_free) = *last_free_guard {
+                            if prev_free.saturating_sub(primary.available_bytes)
+                                >= DROP_ALERT_THRESHOLD_BYTES
+                            {
+                                let dropped_gb = (prev_free.saturating_sub(primary.available_bytes)
+                                    as f64)
+                                    / 1_073_741_824.0;
+                                let _ = cleora_platform::ToolRunner::send_desktop_notification(
+                                    "Cleora: Sudden Disk Space Drop",
+                                    &format!(
+                                        "Free space on {} dropped by {:.1} GB ({:.1} GB remaining). Open Storage Map to see what grew.",
+                                        primary.mount_point, dropped_gb, free_gb
+                                    ),
+                                );
+                                *last_free_guard = Some(primary.available_bytes);
+                            } else if primary.available_bytes > prev_free {
+                                // Raise baseline when space is freed so future 10 GB drops are caught accurately
+                                *last_free_guard = Some(primary.available_bytes);
+                            }
+                        } else {
+                            *last_free_guard = Some(primary.available_bytes);
+                        }
+                    }
+
+                    // Every 6 hours (360 minutes), check scheduled cleanup reminder
+                    if tick.is_multiple_of(360) {
+                        let sched = st.schedule_settings.lock().unwrap().clone();
+                        if sched.enabled {
+                            let should_notify = sched
+                                .last_run_at
+                                .as_deref()
+                                .and_then(|s| chrono::DateTime::parse_from_rfc3339(s).ok())
+                                .map(|dt| {
+                                    (chrono::Utc::now() - dt.with_timezone(&chrono::Utc))
+                                        .num_days()
+                                        >= i64::from(sched.frequency_days)
+                                })
+                                .unwrap_or(true);
+                            if should_notify {
+                                let _ = cleora_platform::ToolRunner::send_desktop_notification(
+                                    "Cleora: Scheduled Storage Check",
+                                    "Your scheduled cleanup reminder is ready in Settings.",
+                                );
+                            }
                         }
                     }
                 }
@@ -177,7 +311,14 @@ pub fn run() {
             add_custom_lock,
             remove_custom_lock,
             catalog_external_drive,
-            search_external_drive_catalog
+            search_external_drive_catalog,
+            scan_git_worktrees,
+            remove_git_worktree,
+            get_autostart_enabled,
+            set_autostart_enabled,
+            check_for_updates,
+            get_tray_summary,
+            open_main_window
         ])
         .run(tauri::generate_context!())
         .expect("error while running cleora application");

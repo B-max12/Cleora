@@ -1,0 +1,33 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.singleton.1.6.0.schema.json
+PackageIdentifier: AurLabs.Cleora
+PackageVersion: 0.4.0
+PackageLocale: en-US
+Publisher: Aur Labs
+PublisherUrl: https://github.com/B-max12/Cleora
+PublisherSupportUrl: https://github.com/B-max12/Cleora/issues
+PackageName: Cleora
+PackageUrl: https://github.com/B-max12/Cleora
+License: MIT OR Apache-2.0
+LicenseUrl: https://github.com/B-max12/Cleora/blob/main/LICENSE
+ShortDescription: Offline-first storage advisor, liquid-glass disk map, lossless compressor, and safe cleanup engine.
+Description: >-
+  Cleora audits drives with allocated-block accuracy, visualizes space with an interactive
+  Liquid-Glass Treemap and 3D Layer Trail, inspects Git worktrees safely, freezes dormant
+  projects into BLAKE3-verified Zstd capsules, and compresses large files with zero data loss.
+Moniker: cleora
+Tags:
+  - disk-space
+  - storage
+  - treemap
+  - compression
+  - cleanup
+  - developer-tools
+Installers:
+  - Architecture: x64
+    InstallerType: nullsoft
+    InstallerUrl: https://github.com/B-max12/Cleora/releases/download/v0.4.0/Cleora_0.4.0_x64-setup.exe
+    InstallerSha256: REPLACE_WITH_SHA256_FROM_RELEASE_SHA256SUMS
+    Scope: user
+    UpgradeBehavior: install
+ManifestType: singleton
+ManifestVersion: 1.6.0

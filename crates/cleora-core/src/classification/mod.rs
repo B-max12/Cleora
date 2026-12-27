@@ -30,6 +30,22 @@ impl Default for Classifier {
     }
 }
 
+const SKIP_AGE_DIRS: &[&str] = &[
+    "node_modules",
+    "target",
+    ".git",
+    ".next",
+    ".nuxt",
+    ".turbo",
+    ".svelte-kit",
+    ".venv",
+    "venv",
+    ".gradle",
+    "build",
+    "__pycache__",
+    ".terraform",
+];
+
 impl Classifier {
     pub fn new() -> Self {
         Self {
@@ -37,20 +53,43 @@ impl Classifier {
         }
     }
 
+    /// Computes true project-wide newest-file age by inspecting sibling source files
+    /// inside the enclosing project (up to depth 3, max 350 files, skipping heavy build dirs)
+    /// so actively edited projects are never falsely marked stale.
     fn compute_days_inactive(path: &Path) -> u64 {
         let now = SystemTime::now();
-        let target_mtime = path.metadata().and_then(|m| m.modified()).ok();
-        let parent_mtime = path
-            .parent()
-            .and_then(|p| p.metadata().ok())
-            .and_then(|m| m.modified().ok());
+        let mut newest: Option<SystemTime> = path.metadata().and_then(|m| m.modified()).ok();
 
-        let newest = match (target_mtime, parent_mtime) {
-            (Some(a), Some(b)) => Some(a.max(b)),
-            (Some(a), None) => Some(a),
-            (None, Some(b)) => Some(b),
-            (None, None) => None,
-        };
+        if let Some(project_root) = path.parent() {
+            if let Ok(pm) = project_root.metadata().and_then(|m| m.modified()) {
+                newest = Some(newest.map_or(pm, |cur| cur.max(pm)));
+            }
+
+            let mut inspected = 0usize;
+            for entry in walkdir::WalkDir::new(project_root)
+                .follow_links(false)
+                .max_depth(3)
+                .into_iter()
+                .filter_entry(|e| {
+                    if e.depth() == 0 {
+                        return true;
+                    }
+                    let name = e.file_name().to_string_lossy();
+                    !SKIP_AGE_DIRS.contains(&name.as_ref())
+                })
+                .flatten()
+            {
+                if entry.file_type().is_file() {
+                    inspected += 1;
+                    if let Some(mt) = entry.metadata().ok().and_then(|m| m.modified().ok()) {
+                        newest = Some(newest.map_or(mt, |cur| cur.max(mt)));
+                    }
+                    if inspected >= 350 {
+                        break;
+                    }
+                }
+            }
+        }
 
         if let Some(mtime) = newest
             && let Ok(elapsed) = now.duration_since(mtime)
@@ -97,7 +136,7 @@ impl Classifier {
             let days_inactive = Self::compute_days_inactive(path);
             let is_stale = days_inactive >= 90;
             if is_stale {
-                evidence.push(format!("Untouched for {days_inactive} days"));
+                evidence.push(format!("Project source untouched for {days_inactive} days"));
             }
 
             return Some(Suggestion {
@@ -174,16 +213,22 @@ mod tests {
                 is_dir: true,
                 is_symlink: false,
                 size_bytes: 450_000_000,
+                logical_bytes: 450_000_000,
+                folded_file_count: 0,
                 modified_at: None,
                 is_protected: false,
+                inode: None,
             },
             ScannedEntry {
                 path: nested_nm,
                 is_dir: true,
                 is_symlink: false,
                 size_bytes: 12_000_000,
+                logical_bytes: 12_000_000,
+                folded_file_count: 0,
                 modified_at: None,
                 is_protected: false,
+                inode: None,
             },
         ];
 

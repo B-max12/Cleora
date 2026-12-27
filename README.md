@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <strong>Latest Release:</strong> <code>v0.3.0</code> · <strong>Platforms:</strong> Linux (Arch, Ubuntu, Debian, Fedora, openSUSE) · Windows · macOS
+  <strong>Latest Release:</strong> <code>v0.4.0</code> · <strong>Platforms:</strong> Linux (Arch/AUR, Ubuntu, Debian, Fedora, openSUSE) · Windows (Winget, EXE, MSI) · macOS (Homebrew, DMG)
 </p>
 
 <p align="center">
@@ -39,17 +39,17 @@
 
 ---
 
-## What's Inside Cleora v0.3.0
+## What's Inside Cleora v0.4.0
 
+- **Hero Liquid-Glass Storage Map + Interactive 3D Layer Trail:** High-DPI HTML5 Canvas glossy treemap with live streaming updates during scans, an interactive **2.5D/3D Stacked Layer Trail** (drag-to-orbit floating glass folder layers + glowing vein piercing straight to large files with `Replay path` & `Pause`), upgraded glossy **Sunburst Ring**, and a **Unified Filter & Inspector Drawer** (`All files` / `Matches only`, `Min Size`, `Unchanged For`, `Categories`, `Largest items`) with direct tile actions (Preview, Trace in 3D, Select for Trash, Shrink Losslessly, Freeze, Lock).
+- **Upgraded Allocated-Block Scanner Core:** Counts true on-disk allocated blocks (`st_blocks * 512` on Unix, `GetCompressedFileSizeW` on Windows), deduplicates hardlinks by `(dev, ino)`, enforces `cross_mount_boundary`, skips cloud `DATALESS`/offline placeholders, folds `< 1 MB` files into parent totals while preserving `>= 100 KB` duplicate candidates, and streams live tree batches (`scan:batch`).
+- **Safe Git Worktrees + PR Status Inspector (with 1-Click Freeze):** Detects linked worktrees (`gitdir: .../worktrees/...`), hardens every git call (`core.hooksPath=/dev/null`, `GIT_NO_LAZY_FETCH=1`, `GIT_ALLOW_PROTOCOL=`, `--no-optional-locks`, 5s timeout), optionally checks GitHub PR merge status via `gh` CLI, blocks deleting dirty trees, and lets you **1-click Freeze** stale or dirty AI-agent worktrees into tiny `.cleora.tar.zst` capsules.
+- **Tighter Bloat Rules & TOCTOU Cleanup Safety:** Detects `CACHEDIR.TAG` directories, modern web build caches (`.next`, `.nuxt`, `.turbo`, `.svelte-kit`, `.parcel-cache`, `.astro`, `.vite`), `.terraform`, and Electron/Chromium GPU/shader caches; computes project-wide newest-file age; and verifies inode + mtime right before moving items to OS Trash.
+- **Mini Disk-Meter Tray Popover, 10 GB Drop Alerts, Start at Login & Manual Updater:** Left-click the tray icon for a live 3-segment disk meter (Used / Reclaimable / Free) with quick clean actions, get alerted if free space drops by 10 GB+, toggle cross-platform **Start at Login**, and check `B-max12/Cleora` GitHub Releases on demand (still 100% offline by default — zero background phone-home).
 - **Lossless Space Compressor (0% Data Loss):** Entropy pre-scanner skips already-compressed media (`MP4`, `JPG`, `ZIP`) and shrinks compressible files (`SQL`, `LOG`, `CSV`, `JSON`, `PNG`, raw VM disks) using **BLAKE3-verified Zstandard (`.zst`)**, **in-place sparse hole-punching**, **pixel-exact lossless PNG re-encoding**, or **transparent OS compression** (Windows NTFS LZX / Linux Btrfs Zstd) — with 1-click restore in the Compression Journal.
-- **"Keep Both Paths, Free Space" Deduplicator:** Replaces BLAKE3-verified exact duplicates with **Copy-on-Write Reflinks** (Btrfs/XFS/APFS) or same-drive **Verified Hardlinks** so both folder paths remain usable while duplicate disk blocks are reclaimed.
-- **Perceptual Photo Similarity (Offline `dHash`):** Finds resized photos, burst shots, and re-saved images with side-by-side thumbnails and **Auto-Select Lower-Res Copies** (always preserving highest resolution).
-- **Project Freeze & Thaw (Cold Hibernation):** Strips rebuildable `node_modules` / `target` / `.venv`, packs source code + Git history into a BLAKE3-verified `.cleora.tar.zst` capsule, and restores it in 1 click anytime.
-- **10x Parallel Scanner + Sunburst Ring + Spacebar Quick Preview:** Multi-threaded `jwalk` directory traversal with real-time progress streaming, interactive DaisyDisk-style **Sunburst Ring** alongside **Visual Treemap**, and press **Spacebar** to preview images or text files safely before trashing.
-- **"Where Did My Space Go?" Timeline + AI Model & Orphan Forensics:** Tracks folder-level growth deltas in SQLite, audits local **Ollama / HuggingFace / LM Studio / PyTorch** model caches, detects orphaned Flatpak data, abandoned `.crdownload`/`.part` downloads, and Windows **WSL2 `ext4.vhdx`** virtual disk bloat.
-- **Simple Mode & Pro Tools + Custom "Never Touch" Locks:** Start clean with Essentials or flip **Pro Tools** in 1 click; pin any personal folder into permanent SQLite `Never Touch` locks; choose persisted **Dark / Light / System** theme.
-- **Offline External Drive Catalog + Companion CLI & Live Tray:** Search folders on unplugged USB/external drives from SQLite, jump directly from the native System Tray, or run `cleora --cli status | scan | compress-scan | forensics` in your terminal.
-- **True Native Cross-Platform Polish:** Native Freedesktop Trash (Linux) & Windows Recycle Bin (`IFileOperation`) with conflict-safe restore, native OS notifications on Linux/Windows/macOS, and automatic **NTFS Directory Junction** fallback on Windows with full Known Folder / XDG restore on Undo.
+- **"Keep Both Paths, Free Space" Deduplicator & Perceptual Photo Similarity:** Replaces BLAKE3-verified exact duplicates with **Copy-on-Write Reflinks** (Btrfs/XFS/APFS) or same-drive **Verified Hardlinks**, and finds visually similar photos offline via `dHash`.
+- **Project Freeze & Thaw + Deep AI/Orphan Forensics + Companion CLI:** Hibernate dormant projects into `.cleora.tar.zst` capsules, audit local Ollama / HuggingFace / LM Studio / PyTorch weights & WSL2 VHDX bloat, catalog unplugged external drives in SQLite, or run `cleora --cli status | scan | compress-scan | worktrees | forensics`.
+- **Interactive Browser Demo Landing Page (`website/`):** Deployable directly on Vercel with a clickable 2D/3D Disk Map, live Lossless Compression simulator, and 1-click copy install commands.
 
 ---
 
@@ -63,36 +63,46 @@
 
 ---
 
-## Installation (`v0.3.0`)
+## Installation (`v0.4.0`)
 
-Download the latest installers from the [GitHub Releases](https://github.com/B-max12/Cleora/releases) page:
+Download the latest installers (with verified `SHA256SUMS.txt`) from [GitHub Releases](https://github.com/B-max12/Cleora/releases):
 
 ### Linux (All Distributions)
+- **Arch Linux (AUR `packaging/aur/PKGBUILD`):**
+  ```bash
+  yay -S cleora-bin
+  ```
 - **Universal AppImage (Arch, Ubuntu, Debian, Fedora, openSUSE, Mint):**
   ```bash
-  chmod +x Cleora_0.3.0_amd64.AppImage
-  ./Cleora_0.3.0_amd64.AppImage
+  chmod +x Cleora_0.4.0_amd64.AppImage
+  ./Cleora_0.4.0_amd64.AppImage
   ```
 - **Debian / Ubuntu / Linux Mint / Pop!_OS (`.deb`):**
   ```bash
-  sudo apt install ./Cleora_0.3.0_amd64.deb
+  sudo apt install ./Cleora_0.4.0_amd64.deb
   ```
 - **Fedora / RHEL / openSUSE (`.rpm`):**
   ```bash
-  sudo dnf install ./Cleora-0.3.0-1.x86_64.rpm
+  sudo dnf install ./Cleora-0.4.0-1.x86_64.rpm
   ```
 
 ### Windows (x64)
-- Download and run the **NSIS Setup (`.exe`)** or **MSI Installer (`.msi`)** on Windows 10 / 11 (uses built-in Microsoft Edge WebView2 Runtime).
+- **Winget (`packaging/winget/AurLabs.Cleora.yaml`):** `winget install --id AurLabs.Cleora`
+- Or download and run the **NSIS Setup (`Cleora_0.4.0_x64-setup.exe`)** or **MSI Installer (`.msi`)** on Windows 10 / 11.
 
 ### macOS
-- Download the `.dmg` for **Apple Silicon (`aarch64`)** or **Intel (`x86_64`)**.
+- **Homebrew Cask (`packaging/homebrew/cleora.rb`):**
+  ```bash
+  brew install --cask https://raw.githubusercontent.com/B-max12/Cleora/main/packaging/homebrew/cleora.rb
+  ```
+- Or download the `.dmg` for **Apple Silicon (`aarch64`)** or **Intel (`x86_64`)**.
 
 ### Companion CLI
 ```bash
 cleora --cli status
 cleora --cli scan ~/Downloads
 cleora --cli compress-scan ~/Backups
+cleora --cli worktrees ~/Projects
 cleora --cli forensics
 ```
 

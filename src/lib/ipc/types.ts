@@ -198,8 +198,11 @@ export interface ScannedEntry {
   is_dir: boolean;
   is_symlink: boolean;
   size_bytes: number;
+  logical_bytes?: number;
+  folded_file_count?: number;
   modified_at?: string;
   is_protected: boolean;
+  inode?: number;
 }
 
 export interface ScanProgress {
@@ -212,13 +215,25 @@ export interface ScanProgress {
   current_path?: string;
 }
 
+export interface ScanTreeBatch {
+  scan_id: string;
+  stage: string;
+  files_seen: number;
+  bytes_indexed: number;
+  entries: ScannedEntry[];
+}
+
 export interface ScanResult {
   scan_id: string;
   entries: ScannedEntry[];
   total_files: number;
   total_bytes: number;
+  total_logical_bytes?: number;
   skipped_count: number;
   error_count: number;
+  folded_small_files_count?: number;
+  hardlinks_deduped_count?: number;
+  dataless_skipped_count?: number;
 }
 
 export interface Suggestion {
@@ -257,6 +272,8 @@ export interface PlanItem {
   is_dir: boolean;
   risk_label: string;
   action: 'trash' | 'vault' | 'permanent';
+  expected_inode?: number;
+  expected_mtime_secs?: number;
 }
 
 export interface CleanupPlan {
@@ -635,4 +652,57 @@ export interface ExternalDriveCatalogRecord {
   size_bytes: number;
   file_count: number;
   cataloged_at: string;
+}
+
+export interface GitWorktreeInfo {
+  id: string;
+  name: string;
+  path: string;
+  main_repo_path?: string;
+  branch: string;
+  commit_short: string;
+  size_bytes: number;
+  dirty_files_count: number;
+  has_upstream: boolean;
+  unpushed_commits: number;
+  pr_state?: string;
+  pr_number?: number;
+  pr_title?: string;
+  pr_url?: string;
+  verdict: string;
+  verdict_level: 'safe' | 'review' | 'keep' | string;
+  is_linked_worktree: boolean;
+}
+
+export interface WorktreeScanReport {
+  scanned_root: string;
+  total_worktrees: number;
+  total_bytes: number;
+  safe_to_reclaim_bytes: number;
+  gh_cli_available: boolean;
+  checked_github_prs: boolean;
+  worktrees: GitWorktreeInfo[];
+}
+
+export interface UpdateCheckResult {
+  current_version: string;
+  latest_version: string;
+  update_available: boolean;
+  release_url: string;
+  release_notes: string;
+  published_at?: string;
+  recommended_asset_name?: string;
+  recommended_asset_url?: string;
+}
+
+export interface TraySummary {
+  app_version: string;
+  mount_point: string;
+  display_name: string;
+  capacity_bytes: number;
+  used_bytes: number;
+  available_bytes: number;
+  reclaimable_bytes: number;
+  autostart_enabled: boolean;
+  volumes: VolumeInfo[];
 }

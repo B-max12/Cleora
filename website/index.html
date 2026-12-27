@@ -1,0 +1,292 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Cleora — See What Fills Your Disk. Shrink &amp; Clean Safely.</title>
+  <meta name="description" content="Offline-first cross-platform storage advisor for Linux, Windows, and macOS. Liquid-Glass Treemap, 3D Layer Trail, BLAKE3-verified Lossless Compression, Git Worktree Inspector, and OS Trash safety." />
+  <link rel="icon" type="image/png" href="./logo.png" />
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <div class="ambient-bg" aria-hidden="true"></div>
+
+  <header class="site-header">
+    <div class="container header-inner">
+      <a class="brand" href="#top">
+        <img src="./logo.png" alt="Cleora logo" class="brand-logo" />
+        <span class="brand-name">Cleora</span>
+        <span class="version-pill">v0.4.0</span>
+      </a>
+      <nav class="nav-links" aria-label="Primary navigation">
+        <a href="#demo-map">Interactive Map</a>
+        <a href="#compression-demo">Lossless Shrink</a>
+        <a href="#worktrees">Git Worktrees</a>
+        <a href="#install">Download</a>
+        <a href="https://github.com/B-max12/Cleora" target="_blank" rel="noreferrer" class="btn-ghost">GitHub ↗</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="top">
+    <!-- Hero -->
+    <section class="hero container">
+      <div class="hero-copy">
+        <div class="eyebrow">
+          <span class="dot"></span>
+          100% Offline · Rust + Tauri · Linux, Windows &amp; macOS
+        </div>
+        <h1>See what fills your disk.<br /><span class="gradient-text">Shrink, freeze, or clean safely.</span></h1>
+        <p class="hero-sub">
+          Cleora maps every allocated block on your drives in real time, traces massive files through an interactive <strong>3D Layer Trail</strong>, compresses bloated dumps and VMs with <strong>zero data loss</strong>, and hibernates stale Git worktrees into verified capsules — without ever phoning home.
+        </p>
+        <div class="hero-actions">
+          <a href="#install" class="btn-primary">Download Cleora v0.4.0</a>
+          <a href="#demo-map" class="btn-secondary">Try Interactive Demo ↓</a>
+        </div>
+        <div class="hero-stats">
+          <div><strong>st_blocks &amp; NTFS</strong><span>Exact allocated bytes</span></div>
+          <div><strong>BLAKE3</strong><span>Bit-exact lossless shrink</span></div>
+          <div><strong>OS Trash Only</strong><span>TOCTOU inode+mtime guard</span></div>
+          <div><strong>0 Telemetry</strong><span>Runs 100% locally</span></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Interactive Disk Map Demo -->
+    <section id="demo-map" class="section container">
+      <div class="section-head">
+        <div>
+          <span class="section-tag">LIVE BROWSER DEMO</span>
+          <h2>Liquid-Glass Storage Map &amp; 3D Layer Trail</h2>
+          <p>Click tiles to inspect, double-click folders to zoom in, filter by size or age, or flip into <strong>3D Layer Trail</strong> and drag to orbit.</p>
+        </div>
+        <div class="mode-switch" role="tablist" aria-label="Storage map view mode">
+          <button id="btn-mode-2d" class="mode-btn active" type="button">2D Liquid Glass</button>
+          <button id="btn-mode-3d" class="mode-btn" type="button">3D Layer Trail</button>
+        </div>
+      </div>
+
+      <div class="demo-shell">
+        <div class="demo-stage">
+          <div class="stage-topbar">
+            <div id="map-breadcrumbs" class="breadcrumbs"></div>
+            <div class="stage-controls">
+              <span id="stage-total" class="mono-pill"></span>
+              <button id="btn-up-dir" class="mini-btn hidden" type="button">← Up</button>
+              <button id="btn-replay-3d" class="mini-btn hidden" type="button">↻ Replay path</button>
+              <button id="btn-pause-3d" class="mini-btn hidden" type="button">❚❚ Pause</button>
+            </div>
+          </div>
+
+          <div class="canvas-wrap">
+            <canvas id="demo-canvas"></canvas>
+            <div id="map-tooltip" class="map-tooltip hidden"></div>
+            <div id="orbit-hint" class="orbit-hint hidden">Drag to orbit · Scroll to zoom · Glowing vein traces path to target</div>
+          </div>
+
+          <div id="tile-inspector" class="tile-inspector">
+            <div class="inspector-meta">
+              <strong id="insp-name">Click any block to inspect</strong>
+              <span id="insp-path" class="mono-muted">Double-click a folder to drill in, or press "Trace in 3D".</span>
+            </div>
+            <div class="inspector-actions">
+              <span id="insp-size" class="mono-accent"></span>
+              <button id="btn-trace-3d" class="mini-btn accent hidden" type="button">Trace in 3D</button>
+              <button id="btn-zoom-in" class="mini-btn hidden" type="button">Zoom In</button>
+            </div>
+          </div>
+        </div>
+
+        <aside class="demo-drawer">
+          <div class="drawer-header">
+            <strong>Filter &amp; Inspect</strong>
+            <button id="btn-reset-filters" class="link-btn" type="button">Reset</button>
+          </div>
+
+          <div class="segmented">
+            <button id="flt-all" class="seg-btn active" type="button">All files</button>
+            <button id="flt-matches" class="seg-btn" type="button">Matches only</button>
+          </div>
+
+          <div class="drawer-group">
+            <label>Minimum size</label>
+            <div class="pill-row" id="size-pills">
+              <button class="pill active" data-bytes="0" type="button">Any</button>
+              <button class="pill" data-bytes="524288000" type="button">500 MB</button>
+              <button class="pill" data-bytes="1073741824" type="button">1 GB</button>
+              <button class="pill" data-bytes="3221225472" type="button">3 GB</button>
+            </div>
+          </div>
+
+          <div class="drawer-group">
+            <label>Unchanged for at least</label>
+            <div class="pill-row" id="age-pills">
+              <button class="pill active" data-days="0" type="button">Any</button>
+              <button class="pill" data-days="30" type="button">1 mo</button>
+              <button class="pill" data-days="90" type="button">3 mo</button>
+              <button class="pill" data-days="180" type="button">6 mo</button>
+            </div>
+          </div>
+
+          <div class="drawer-group">
+            <label>Categories</label>
+            <div class="pill-row" id="cat-pills">
+              <button class="pill" data-cat="cache" type="button"><span class="swatch s-cache"></span>Caches</button>
+              <button class="pill" data-cat="ai_model" type="button"><span class="swatch s-ai"></span>AI Models</button>
+              <button class="pill" data-cat="vm_disk" type="button"><span class="swatch s-vm"></span>VMs / ISOs</button>
+              <button class="pill" data-cat="archive" type="button"><span class="swatch s-arch"></span>Dumps</button>
+            </div>
+          </div>
+
+          <div class="drawer-group">
+            <label>Largest matching items</label>
+            <div id="largest-list" class="largest-list"></div>
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <!-- Interactive Lossless Compression Demo -->
+    <section id="compression-demo" class="section container">
+      <div class="section-head">
+        <div>
+          <span class="section-tag">ZERO DATA LOSS ENGINE</span>
+          <h2>Interactive Lossless Compression Simulator</h2>
+          <p>Cleora measures Shannon entropy before touching a byte — skipping already-compressed videos/archives automatically and verifying every Zstandard compression bit-for-bit with BLAKE3.</p>
+        </div>
+      </div>
+
+      <div class="comp-grid">
+        <div class="comp-list" id="comp-file-list"></div>
+        <div class="comp-stage">
+          <div class="comp-top">
+            <div>
+              <div class="comp-filename" id="comp-name"></div>
+              <div class="mono-muted" id="comp-path"></div>
+            </div>
+            <span class="engine-badge" id="comp-engine"></span>
+          </div>
+
+          <div class="entropy-box">
+            <div class="entropy-head">
+              <span>Shannon Entropy Probe (first 256 KB sample)</span>
+              <strong id="comp-entropy-val"></strong>
+            </div>
+            <div class="entropy-track">
+              <div id="comp-entropy-bar" class="entropy-fill"></div>
+            </div>
+            <div class="entropy-legend">
+              <span>0.0 (Highly compressible)</span>
+              <span>Threshold: 7.45</span>
+              <span>8.0 (Random / Encrypted)</span>
+            </div>
+          </div>
+
+          <div class="size-compare">
+            <div class="bar-row">
+              <span>Original on disk</span>
+              <strong id="comp-orig-size"></strong>
+            </div>
+            <div class="meter-track"><div class="meter-orig" style="width: 100%"></div></div>
+
+            <div class="bar-row">
+              <span id="comp-after-label">Estimated after lossless shrink</span>
+              <strong id="comp-after-size" class="text-emerald"></strong>
+            </div>
+            <div class="meter-track"><div id="comp-after-bar" class="meter-after"></div></div>
+          </div>
+
+          <p id="comp-note" class="comp-note"></p>
+
+          <div class="comp-footer">
+            <button id="btn-run-comp" class="btn-primary" type="button">Simulate Lossless Shrink</button>
+            <span id="comp-hash" class="mono-hash"></span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Feature Pillars including Worktrees & Safety -->
+    <section id="worktrees" class="section container">
+      <div class="section-head">
+        <div>
+          <span class="section-tag">BUILT FOR REAL WORKSTATIONS</span>
+          <h2>Everything competitors skip — in one offline binary</h2>
+        </div>
+      </div>
+
+      <div class="features-grid">
+        <article class="feat-card">
+          <div class="feat-tag">Git Safety</div>
+          <h3>Worktree + PR Inspector &amp; 1-Click Freeze</h3>
+          <p>Detects linked worktrees (<code>gitdir: .../worktrees/...</code>) left behind by parallel branches or AI coding agents using hardened git calls (<code>core.hooksPath=/dev/null</code>, <code>GIT_NO_LAZY_FETCH=1</code>, 5s timeout). Never deletes dirty trees — instead lets you <strong>Freeze</strong> them into tiny <code>.cleora.tar.zst</code> capsules.</p>
+        </article>
+        <article class="feat-card">
+          <div class="feat-tag">Scanner Core</div>
+          <h3>Allocated Blocks, Hardlinks &amp; Live Streaming</h3>
+          <p>Counts true allocated blocks (<code>st_blocks * 512</code> on Unix, <code>GetCompressedFileSizeW</code> on Windows), deduplicates hardlinks by <code>(dev, ino)</code>, stays inside mount boundaries, skips cloud DATALESS files, and streams tree batches live during scans.</p>
+        </article>
+        <article class="feat-card">
+          <div class="feat-tag">TOCTOU Guard</div>
+          <h3>Inode + Mtime Re-Verification</h3>
+          <p>Every cleanup plan captures each target's inode and modification timestamp at preview time and re-verifies them right before moving to OS Trash — blocking symlink swaps or concurrent edits automatically.</p>
+        </article>
+        <article class="feat-card">
+          <div class="feat-tag">Tray + Alerts</div>
+          <h3>Mini Disk-Meter Popover &amp; 10 GB Drop Alerts</h3>
+          <p>Click the system tray icon for a live 3-segment disk meter (Used / Reclaimable / Free), 1-click safe cache clean, and automatic desktop alerts whenever free space suddenly drops by 10 GB or falls below 10%.</p>
+        </article>
+      </div>
+    </section>
+
+    <!-- Download & Install Commands -->
+    <section id="install" class="section container">
+      <div class="install-box">
+        <div class="install-head">
+          <span class="section-tag">OPEN SOURCE · MIT / APACHE-2.0</span>
+          <h2>Install Cleora v0.4.0</h2>
+          <p>Native Rust + Tauri packages built automatically via GitHub Actions with verified <code>SHA256SUMS.txt</code>.</p>
+        </div>
+
+        <div class="os-tabs" role="tablist">
+          <button class="os-tab active" data-os="linux" type="button">Linux</button>
+          <button class="os-tab" data-os="windows" type="button">Windows</button>
+          <button class="os-tab" data-os="macos" type="button">macOS</button>
+        </div>
+
+        <div class="cmd-card">
+          <div class="cmd-meta">
+            <span id="install-method-label">Arch AUR / AppImage / .deb / .rpm</span>
+            <button id="btn-copy-cmd" class="mini-btn accent" type="button">Copy command</button>
+          </div>
+          <pre><code id="install-cmd"></code></pre>
+        </div>
+
+        <div class="download-links">
+          <a href="https://github.com/B-max12/Cleora/releases/latest" target="_blank" rel="noreferrer" class="btn-primary">
+            Download Latest Release on GitHub ↗
+          </a>
+          <a href="https://github.com/B-max12/Cleora/blob/main/RELEASE_NOTES.md" target="_blank" rel="noreferrer" class="btn-secondary">
+            Read v0.4.0 Changelog
+          </a>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer container">
+    <div class="footer-left">
+      <img src="./logo.png" alt="Cleora" class="brand-logo sm" />
+      <span>Cleora by Aur Labs · 100% Offline · Zero Telemetry</span>
+    </div>
+    <div class="footer-right">
+      <a href="https://github.com/B-max12/Cleora" target="_blank" rel="noreferrer">Source Code</a>
+      <a href="https://github.com/B-max12/Cleora/releases" target="_blank" rel="noreferrer">Releases</a>
+      <a href="https://github.com/B-max12/Cleora/issues" target="_blank" rel="noreferrer">Issues</a>
+    </div>
+  </footer>
+
+  <script src="./app.js"></script>
+</body>
+</html>

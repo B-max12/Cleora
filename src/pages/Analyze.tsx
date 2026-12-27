@@ -27,6 +27,8 @@ export const AnalyzePage: React.FC = () => {
   } = useAppStore();
 
   const [scanMode, setScanMode] = useState<'quick' | 'deep' | 'custom'>('deep');
+  const [stayOnSameMount, setStayOnSameMount] = useState(true);
+  const [foldSmallFiles, setFoldSmallFiles] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -57,7 +59,8 @@ export const AnalyzePage: React.FC = () => {
   const handleStartScan = async () => {
     setError(null);
     try {
-      setActiveView('scan_progress');
+      // Navigate immediately to Storage Map so the Liquid-Glass Treemap draws live while scanning!
+      setActiveView('explorer');
       setScanProgress({
         scan_id: 'pending',
         stage: 'discovering',
@@ -67,7 +70,12 @@ export const AnalyzePage: React.FC = () => {
         error_count: 0,
       });
 
-      const result = await apiStartScan(selectedScanPath, scanMode);
+      const result = await apiStartScan(
+        selectedScanPath,
+        scanMode,
+        !stayOnSameMount,
+        foldSmallFiles
+      );
       setScanResult(result);
 
       const [sugs, dups, audit] = await Promise.all([
@@ -78,9 +86,8 @@ export const AnalyzePage: React.FC = () => {
       setSuggestions(sugs);
       setDuplicates(dups);
       setAuditReport(audit);
-
-      setActiveView('recommendations');
     } catch (err: any) {
+      setScanProgress(null);
       setError(cleanDisplayText(err?.toString() || 'Scan failed to start'));
       setActiveView('analyze');
     }
@@ -152,6 +159,30 @@ export const AnalyzePage: React.FC = () => {
         <p className="text-[11px] text-text-muted">
           Protected system directories and Git repositories are automatically protected and never modified.
         </p>
+
+        {/* Scanner Engine Options */}
+        <div className="pt-2 border-t border-border flex flex-wrap items-center gap-5 text-xs text-text-muted">
+          <label className="inline-flex items-center gap-2 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={stayOnSameMount}
+              onChange={(e) => setStayOnSameMount(e.target.checked)}
+              className="accent-accent"
+            />
+            <span className="text-text font-medium">Stay on same filesystem</span>
+            <span className="text-[11px]">(skip mounted sub-drives)</span>
+          </label>
+          <label className="inline-flex items-center gap-2 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={foldSmallFiles}
+              onChange={(e) => setFoldSmallFiles(e.target.checked)}
+              className="accent-accent"
+            />
+            <span className="text-text font-medium">Fold tiny (&lt; 1 MB) files into parent folders</span>
+            <span className="text-[11px]">(faster live map)</span>
+          </label>
+        </div>
       </div>
 
       {/* Scan Mode Selection */}

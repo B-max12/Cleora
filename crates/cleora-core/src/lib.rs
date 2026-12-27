@@ -17,5 +17,6 @@ pub mod recovery;
 pub mod reports;
 pub mod scan;
 pub mod storage_intel;
+pub mod worktrees;
 
 pub use errors::CoreError;

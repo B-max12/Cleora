@@ -2,8 +2,9 @@ import React, { useEffect } from 'react';
 import { listen } from '@tauri-apps/api/event';
 import { useAppStore, type AppView } from '../stores/appStore';
 import { useGlobalShortcuts } from '../hooks/useGlobalShortcuts';
-import type { ScanProgress } from '../lib/ipc/types';
+import type { ScanProgress, ScanTreeBatch } from '../lib/ipc/types';
 import { Shell } from '../components/layout/Shell';
+import { TrayPopover } from '../components/layout/TrayPopover';
 
 // Pages
 import { OnboardingPage } from '../pages/Onboarding';
@@ -29,17 +30,23 @@ import { HelpPage } from '../pages/Help';
 const isTauri = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
 
 export const App: React.FC = () => {
-  const { activeView, resolvedTheme, setActiveView, setScanProgress } = useAppStore();
+  const { activeView, resolvedTheme, setActiveView, setScanProgress, setLiveScanEntries } =
+    useAppStore();
+  const isTrayMode =
+    typeof window !== 'undefined' &&
+    new URLSearchParams(window.location.search).get('mode') === 'tray';
+
   useGlobalShortcuts();
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', resolvedTheme);
   }, [resolvedTheme]);
 
-  // Listen to live Rust streaming scan progress & system tray quick-navigation events
+  // Listen to live Rust streaming scan progress, live tree batches, & system tray quick-navigation
   useEffect(() => {
-    if (!isTauri) return;
+    if (!isTauri || isTrayMode) return;
     let unlistenProgress: (() => void) | undefined;
+    let unlistenBatch: (() => void) | undefined;
     let unlistenTray: (() => void) | undefined;
 
     listen<ScanProgress>('scan:progress', (event) => {
@@ -47,6 +54,16 @@ export const App: React.FC = () => {
     })
       .then((fn) => {
         unlistenProgress = fn;
+      })
+      .catch(() => {});
+
+    listen<ScanTreeBatch>('scan:batch', (event) => {
+      if (event.payload?.entries) {
+        setLiveScanEntries(event.payload.entries);
+      }
+    })
+      .then((fn) => {
+        unlistenBatch = fn;
       })
       .catch(() => {});
 
@@ -61,9 +78,14 @@ export const App: React.FC = () => {
 
     return () => {
       unlistenProgress?.();
+      unlistenBatch?.();
       unlistenTray?.();
     };
-  }, [setActiveView, setScanProgress]);
+  }, [isTrayMode, setActiveView, setScanProgress, setLiveScanEntries]);
+
+  if (isTrayMode) {
+    return <TrayPopover />;
+  }
 
   if (activeView === 'onboarding') {
     return <OnboardingPage />;

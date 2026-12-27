@@ -37,7 +37,10 @@ import type {
   SystemOverview,
   ThawResult,
   ToolExecutionResult,
+  TraySummary,
+  UpdateCheckResult,
   VolumeInfo,
+  WorktreeScanReport,
 } from './types';
 
 // Detect if running inside Tauri
@@ -47,7 +50,7 @@ export async function apiGetSystemOverview(): Promise<SystemOverview> {
   if (!isTauri) {
     return {
       app_name: 'Cleora',
-      app_version: '0.3.0',
+      app_version: '0.4.0',
       os_name: 'linux',
       detected_os_label: 'Linux',
       detected_package_managers: ['Pacman', 'Flatpak'],
@@ -363,41 +366,55 @@ export async function apiRunScheduledCleanupNow(): Promise<ScheduleSettings> {
   return await invoke<ScheduleSettings>('run_scheduled_cleanup_now');
 }
 
-export async function apiStartScan(path: string, mode = 'quick'): Promise<ScanResult> {
+export async function apiStartScan(
+  path: string,
+  mode = 'quick',
+  crossMountBoundary = false,
+  foldSmallFiles = true
+): Promise<ScanResult> {
   if (!isTauri) {
-    await new Promise((r) => setTimeout(r, 800));
+    await new Promise((r) => setTimeout(r, 600));
+    const base = path.replace(/\/$/, '') || '/home/user';
+    const d180 = new Date(Date.now() - 180 * 86400000).toISOString();
+    const d95 = new Date(Date.now() - 95 * 86400000).toISOString();
+    const d12 = new Date(Date.now() - 12 * 86400000).toISOString();
+    const d2 = new Date(Date.now() - 2 * 86400000).toISOString();
     return {
       scan_id: 'mock-scan-1',
       entries: [
-        {
-          path: `${path}/target`,
-          is_dir: true,
-          is_symlink: false,
-          size_bytes: 1_200_000_000,
-          is_protected: false,
-        },
-        {
-          path: `${path}/node_modules`,
-          is_dir: true,
-          is_symlink: false,
-          size_bytes: 450_000_000,
-          is_protected: false,
-        },
-        {
-          path: `${path}/src`,
-          is_dir: true,
-          is_symlink: false,
-          size_bytes: 240_000,
-          is_protected: false,
-        },
+        { path: base, is_dir: true, is_symlink: false, size_bytes: 18_420_000_000, logical_bytes: 19_200_000_000, folded_file_count: 148, modified_at: d2, is_protected: false },
+        { path: `${base}/Projects`, is_dir: true, is_symlink: false, size_bytes: 7_450_000_000, folded_file_count: 640, modified_at: d2, is_protected: false },
+        { path: `${base}/Projects/cleora-app`, is_dir: true, is_symlink: false, size_bytes: 4_850_000_000, modified_at: d2, is_protected: false },
+        { path: `${base}/Projects/cleora-app/target`, is_dir: true, is_symlink: false, size_bytes: 3_620_000_000, folded_file_count: 312, modified_at: d95, is_protected: false },
+        { path: `${base}/Projects/cleora-app/target/release`, is_dir: true, is_symlink: false, size_bytes: 2_180_000_000, modified_at: d95, is_protected: false },
+        { path: `${base}/Projects/cleora-app/target/release/deps.rlib`, is_dir: false, is_symlink: false, size_bytes: 1_450_000_000, modified_at: d95, is_protected: false },
+        { path: `${base}/Projects/cleora-app/node_modules`, is_dir: true, is_symlink: false, size_bytes: 1_230_000_000, folded_file_count: 4200, modified_at: d12, is_protected: false },
+        { path: `${base}/Projects/web-portal`, is_dir: true, is_symlink: false, size_bytes: 2_600_000_000, modified_at: d180, is_protected: false },
+        { path: `${base}/Projects/web-portal/.next`, is_dir: true, is_symlink: false, size_bytes: 1_940_000_000, folded_file_count: 890, modified_at: d180, is_protected: false },
+        { path: `${base}/VMs`, is_dir: true, is_symlink: false, size_bytes: 5_240_000_000, modified_at: d180, is_protected: false },
+        { path: `${base}/VMs/ubuntu-dev.qcow2`, is_dir: false, is_symlink: false, size_bytes: 5_240_000_000, logical_bytes: 6_100_000_000, modified_at: d180, is_protected: false },
+        { path: `${base}/Backups`, is_dir: true, is_symlink: false, size_bytes: 3_680_000_000, modified_at: d95, is_protected: false },
+        { path: `${base}/Backups/production_dump.sql`, is_dir: false, is_symlink: false, size_bytes: 3_680_000_000, modified_at: d95, is_protected: false },
+        { path: `${base}/Downloads`, is_dir: true, is_symlink: false, size_bytes: 2_050_000_000, modified_at: d180, is_protected: false },
+        { path: `${base}/Downloads/archlinux-2026.iso`, is_dir: false, is_symlink: false, size_bytes: 1_320_000_000, modified_at: d180, is_protected: false },
+        { path: `${base}/Downloads/demo_recording.mp4`, is_dir: false, is_symlink: false, size_bytes: 730_000_000, modified_at: d12, is_protected: false },
       ],
-      total_files: 1420,
-      total_bytes: 1_650_240_000,
-      skipped_count: 3,
+      total_files: 6840,
+      total_bytes: 18_420_000_000,
+      total_logical_bytes: 19_200_000_000,
+      skipped_count: 4,
       error_count: 0,
+      folded_small_files_count: 6190,
+      hardlinks_deduped_count: 18,
+      dataless_skipped_count: 0,
     };
   }
-  return await invoke<ScanResult>('start_scan', { path, mode });
+  return await invoke<ScanResult>('start_scan', {
+    path,
+    mode,
+    crossMountBoundary,
+    foldSmallFiles,
+  });
 }
 
 export async function apiCancelScan(): Promise<boolean> {
@@ -1047,4 +1064,114 @@ export async function apiSearchExternalDriveCatalog(
   return await invoke<ExternalDriveCatalogRecord[]>('search_external_drive_catalog', {
     query: query || null,
   });
+}
+
+export async function apiScanGitWorktrees(
+  rootPath?: string,
+  checkGithubPrs = false
+): Promise<WorktreeScanReport> {
+  if (!isTauri) {
+    return {
+      scanned_root: rootPath || '/home/user/Projects',
+      total_worktrees: 2,
+      total_bytes: 3_420_000_000,
+      safe_to_reclaim_bytes: 2_140_000_000,
+      gh_cli_available: true,
+      checked_github_prs: checkGithubPrs,
+      worktrees: [
+        {
+          id: 'wt-1',
+          name: 'cleora-feat-treemap',
+          path: '/home/user/Projects/worktrees/cleora-feat-treemap',
+          main_repo_path: '/home/user/Projects/Cleora',
+          branch: 'feat/liquid-treemap',
+          commit_short: 'a94c21e',
+          size_bytes: 2_140_000_000,
+          dirty_files_count: 0,
+          has_upstream: true,
+          unpushed_commits: 0,
+          pr_state: checkGithubPrs ? 'MERGED' : undefined,
+          pr_number: checkGithubPrs ? 42 : undefined,
+          pr_title: checkGithubPrs ? 'feat: liquid glass treemap & 3D layer trail' : undefined,
+          verdict: checkGithubPrs
+            ? 'PR #42 merged & working tree clean — safe to remove or freeze'
+            : 'Clean & pushed to remote — safe to freeze or remove',
+          verdict_level: 'safe',
+          is_linked_worktree: true,
+        },
+        {
+          id: 'wt-2',
+          name: 'cleora-agent-exp',
+          path: '/home/user/Projects/worktrees/cleora-agent-exp',
+          main_repo_path: '/home/user/Projects/Cleora',
+          branch: 'exp/ai-refactor',
+          commit_short: 'f2108bd',
+          size_bytes: 1_280_000_000,
+          dirty_files_count: 6,
+          has_upstream: false,
+          unpushed_commits: 2,
+          verdict: 'Dirty working tree (6 uncommitted changes) — keep or freeze instead of deleting',
+          verdict_level: 'keep',
+          is_linked_worktree: true,
+        },
+      ],
+    };
+  }
+  return await invoke<WorktreeScanReport>('scan_git_worktrees', {
+    rootPath: rootPath || null,
+    checkGithubPrs,
+  });
+}
+
+export async function apiRemoveGitWorktree(worktreePath: string): Promise<string> {
+  if (!isTauri) {
+    return `Removed clean linked worktree ${worktreePath}`;
+  }
+  return await invoke<string>('remove_git_worktree', { worktreePath });
+}
+
+export async function apiGetAutostartEnabled(): Promise<boolean> {
+  if (!isTauri) return false;
+  return await invoke<boolean>('get_autostart_enabled');
+}
+
+export async function apiSetAutostartEnabled(enabled: boolean): Promise<boolean> {
+  if (!isTauri) return enabled;
+  return await invoke<boolean>('set_autostart_enabled', { enabled });
+}
+
+export async function apiCheckForUpdates(): Promise<UpdateCheckResult> {
+  if (!isTauri) {
+    return {
+      current_version: '0.4.0',
+      latest_version: '0.4.0',
+      update_available: false,
+      release_url: 'https://github.com/B-max12/Cleora/releases/latest',
+      release_notes: 'You are running the latest Cleora v0.4.0 release.',
+      published_at: new Date().toISOString(),
+    };
+  }
+  return await invoke<UpdateCheckResult>('check_for_updates');
+}
+
+export async function apiGetTraySummary(): Promise<TraySummary> {
+  if (!isTauri) {
+    return {
+      app_version: '0.4.0',
+      mount_point: '/',
+      display_name: 'System Root (/)',
+      capacity_bytes: 256_000_000_000,
+      used_bytes: 184_000_000_000,
+      available_bytes: 72_000_000_000,
+      reclaimable_bytes: 19_420_000_000,
+      autostart_enabled: false,
+      volumes: [],
+    };
+  }
+  return await invoke<TraySummary>('get_tray_summary');
+}
+
+export async function apiOpenMainWindow(view?: string): Promise<void> {
+  if (!isTauri) return;
+  return await invoke<void>('open_main_window', { view: view || null });
 }

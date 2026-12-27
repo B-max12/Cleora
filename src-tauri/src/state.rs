@@ -41,6 +41,8 @@ pub struct AppState {
     pub latest_duplicates: Arc<Mutex<Vec<DuplicateGroup>>>,
     pub latest_audit: Arc<Mutex<Option<AuditCacheEntry>>>,
     pub schedule_settings: Arc<Mutex<ScheduleSettings>>,
+    pub last_tray_free_bytes: Arc<Mutex<Option<u64>>>,
+    pub tray_reclaimable_bytes: Arc<Mutex<u64>>,
 }
 
 impl Default for AppState {
@@ -81,6 +83,8 @@ impl AppState {
             latest_duplicates: Arc::new(Mutex::new(Vec::new())),
             latest_audit: Arc::new(Mutex::new(None)),
             schedule_settings: Arc::new(Mutex::new(schedule_settings)),
+            last_tray_free_bytes: Arc::new(Mutex::new(None)),
+            tray_reclaimable_bytes: Arc::new(Mutex::new(0)),
         }
     }
 

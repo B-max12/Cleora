@@ -12,7 +12,7 @@ fn run_cli(args: &[String]) {
     let cmd = args.first().map(String::as_str).unwrap_or("help");
     match cmd {
         "status" => {
-            println!("Cleora v0.3.0 — Offline Storage Advisor");
+            println!("Cleora v0.4.0 — Offline Storage Advisor");
             for v in cleora_platform::VolumeProvider::list_volumes() {
                 let used = v.capacity_bytes.saturating_sub(v.available_bytes);
                 println!(
@@ -85,13 +85,38 @@ fn run_cli(args: &[String]) {
                 println!("  [{}] {} — {}", m.provider, m.model_name, format_gb(m.size_bytes));
             }
         }
+        "worktrees" => {
+            let target = args
+                .get(1)
+                .map(PathBuf::from)
+                .unwrap_or_else(cleora_core::catalog::SpaceHogAdvisor::home_dir);
+            let rep = cleora_core::worktrees::WorktreeInspector::scan_worktrees(&target, false);
+            println!(
+                "Git Worktrees ({}): {} found ({} total, {} safe to reclaim)",
+                rep.scanned_root,
+                rep.total_worktrees,
+                format_gb(rep.total_bytes),
+                format_gb(rep.safe_to_reclaim_bytes)
+            );
+            for wt in &rep.worktrees {
+                println!(
+                    "  [{}] {} ({}) — {} | {}",
+                    wt.verdict_level.to_uppercase(),
+                    wt.name,
+                    wt.branch,
+                    format_gb(wt.size_bytes),
+                    wt.verdict
+                );
+            }
+        }
         _ => {
-            println!("Cleora v0.3.0 CLI");
+            println!("Cleora v0.4.0 CLI");
             println!("Usage: cleora --cli <command> [path]");
             println!("Commands:");
             println!("  status                Show mounted drives and free space");
             println!("  scan [path]           Run parallel read-only folder scan");
             println!("  compress-scan [path]  Preview lossless compression savings (dry-run)");
+            println!("  worktrees [path]      Inspect linked Git worktrees (read-only hardened git)");
             println!("  forensics             Audit local AI/LLM models and orphaned leftovers");
         }
     }

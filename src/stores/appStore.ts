@@ -8,6 +8,7 @@ import type {
   PlanItem,
   ScanProgress,
   ScanResult,
+  ScannedEntry,
   Suggestion,
   SystemAuditReport,
   VolumeInfo,
@@ -114,6 +115,9 @@ interface AppStore {
   isScanning: boolean;
   scanProgress: ScanProgress | null;
   setScanProgress: (p: ScanProgress | null) => void;
+
+  liveScanEntries: ScannedEntry[];
+  setLiveScanEntries: (entries: ScannedEntry[]) => void;
 
   scanResult: ScanResult | null;
   setScanResult: (r: ScanResult | null) => void;
@@ -226,8 +230,11 @@ export const useAppStore = create<AppStore>((set) => ({
   scanProgress: null,
   setScanProgress: (scanProgress) => set({ scanProgress, isScanning: !!scanProgress }),
 
+  liveScanEntries: [],
+  setLiveScanEntries: (liveScanEntries) => set({ liveScanEntries }),
+
   scanResult: null,
-  setScanResult: (scanResult) => set({ scanResult, isScanning: false }),
+  setScanResult: (scanResult) => set({ scanResult, liveScanEntries: [], isScanning: false }),
 
   suggestions: [],
   setSuggestions: (suggestions) => set({ suggestions }),

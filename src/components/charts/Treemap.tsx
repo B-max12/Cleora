@@ -45,21 +45,23 @@ function squarify(
   let remainingW = w;
   let remainingH = h;
   let remainingNodes = [...nodes].sort((a, b) => b.size_bytes - a.size_bytes);
+  let remainingTotal = total;
 
-  while (remainingNodes.length > 0) {
+  while (remainingNodes.length > 0 && remainingW > 0 && remainingH > 0) {
     const isHorizontal = remainingW >= remainingH;
     const side = isHorizontal ? remainingH : remainingW;
+    const otherSide = isHorizontal ? remainingW : remainingH;
 
     let row = [remainingNodes[0]];
     let rowSum = Math.max(1, remainingNodes[0].size_bytes);
-    let bestRatio = worstAspectRatio(row, rowSum, side, total, isHorizontal ? remainingW : remainingH);
+    let bestRatio = worstAspectRatio(row, rowSum, side, remainingTotal, otherSide);
 
     let i = 1;
     while (i < remainingNodes.length) {
       const nextNode = remainingNodes[i];
       const nextRow = [...row, nextNode];
       const nextRowSum = rowSum + Math.max(1, nextNode.size_bytes);
-      const nextRatio = worstAspectRatio(nextRow, nextRowSum, side, total, isHorizontal ? remainingW : remainingH);
+      const nextRatio = worstAspectRatio(nextRow, nextRowSum, side, remainingTotal, otherSide);
 
       if (nextRatio <= bestRatio) {
         row = nextRow;
@@ -71,11 +73,8 @@ function squarify(
       }
     }
 
-    // Lay out the current row
-    const rowAreaFraction = rowSum / total;
-    const rowThickness = isHorizontal
-      ? Math.max(1, (rowAreaFraction * w * h) / side)
-      : Math.max(1, (rowAreaFraction * w * h) / side);
+    // Lay out the current row using exact remaining total & remaining extent
+    const rowThickness = Math.max(1, (rowSum / Math.max(1, remainingTotal)) * otherSide);
 
     let offset = 0;
     for (const node of row) {
@@ -110,6 +109,7 @@ function squarify(
       remainingH = Math.max(0, remainingH - rowThickness);
     }
 
+    remainingTotal = Math.max(1, remainingTotal - rowSum);
     remainingNodes = remainingNodes.slice(row.length);
   }
 
@@ -120,15 +120,19 @@ function worstAspectRatio(
   row: TreeNode[],
   rowSum: number,
   side: number,
-  _total: number,
-  _otherSide: number
+  remainingTotal: number,
+  otherSide: number
 ): number {
-  if (row.length === 0 || rowSum === 0 || side === 0) return Infinity;
+  if (row.length === 0 || rowSum === 0 || side <= 0 || otherSide <= 0 || remainingTotal <= 0) {
+    return Infinity;
+  }
+  const thickness = (rowSum / remainingTotal) * otherSide;
+  if (thickness <= 0) return Infinity;
   let maxRatio = 0;
   for (const node of row) {
     const fraction = Math.max(1, node.size_bytes) / rowSum;
     const length = fraction * side;
-    const thickness = rowSum / side; // approximate
+    if (length <= 0) continue;
     const ratio = Math.max(length / thickness, thickness / length);
     if (ratio > maxRatio) maxRatio = ratio;
   }
@@ -222,14 +226,17 @@ export const Treemap: React.FC<TreemapProps> = ({ entries, suggestions = [], onS
       }
     }
 
-    // Recursive size rollup
+    // Recursive size rollup (avoids double-counting pre-rolled directories while honoring < 1 MB folded totals)
     function calculateTotalSize(node: TreeNode): number {
-      let sum = node.size_bytes;
-      for (const child of node.children.values()) {
-        sum += calculateTotalSize(child);
+      if (node.children.size === 0) {
+        return node.size_bytes;
       }
-      node.size_bytes = sum;
-      return sum;
+      let childSum = 0;
+      for (const child of node.children.values()) {
+        childSum += calculateTotalSize(child);
+      }
+      node.size_bytes = node.is_dir ? Math.max(node.size_bytes, childSum) : node.size_bytes;
+      return node.size_bytes;
     }
     calculateTotalSize(rootNode);
 

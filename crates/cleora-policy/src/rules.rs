@@ -1,6 +1,10 @@
 use crate::risk::RiskLevel;
 use serde::{Deserialize, Serialize};
+use std::fs::File;
+use std::io::Read;
 use std::path::Path;
+
+const CACHEDIR_TAG_SIGNATURE: &str = "Signature: 8a477f597d28d172789f06886806bc55";
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ClassificationRule {
@@ -16,6 +20,7 @@ pub struct ClassificationRule {
 
 pub struct RuleEngine {
     rules: Vec<ClassificationRule>,
+    cachedir_tag_rule: ClassificationRule,
 }
 
 impl Default for RuleEngine {
@@ -28,6 +33,17 @@ impl RuleEngine {
     pub fn new() -> Self {
         Self {
             rules: Self::default_rules(),
+            cachedir_tag_rule: ClassificationRule {
+                id: "cachedir-tag".into(),
+                name: "Standard Cache Directory (CACHEDIR.TAG)".into(),
+                ecosystem: "cache".into(),
+                target_patterns: vec![],
+                required_manifests: vec![],
+                negative_guards: vec![],
+                default_risk: RiskLevel::R1Low,
+                rebuild_hint: "Explicitly marked as regenerable cache via CACHEDIR.TAG standard."
+                    .into(),
+            },
         }
     }
 
@@ -41,7 +57,8 @@ impl RuleEngine {
                 required_manifests: vec!["Cargo.toml".into()],
                 negative_guards: vec!["src".into(), "tests".into(), "benches".into()],
                 default_risk: RiskLevel::R2Moderate,
-                rebuild_hint: "Rebuildable with cargo build when you next compile the project.".into(),
+                rebuild_hint: "Rebuildable with cargo build when you next compile the project."
+                    .into(),
             },
             ClassificationRule {
                 id: "node-modules".into(),
@@ -52,6 +69,54 @@ impl RuleEngine {
                 negative_guards: vec!["src".into(), "app".into(), "pages".into()],
                 default_risk: RiskLevel::R2Moderate,
                 rebuild_hint: "Reinstallable with npm install or pnpm install.".into(),
+            },
+            ClassificationRule {
+                id: "web-framework-builds".into(),
+                name: "Web Framework Build Cache".into(),
+                ecosystem: "web".into(),
+                target_patterns: vec![
+                    ".next".into(),
+                    ".nuxt".into(),
+                    ".turbo".into(),
+                    ".svelte-kit".into(),
+                    ".parcel-cache".into(),
+                    ".astro".into(),
+                    ".vite".into(),
+                ],
+                required_manifests: vec!["package.json".into()],
+                negative_guards: vec!["src".into(), "app".into(), "pages".into()],
+                default_risk: RiskLevel::R1Low,
+                rebuild_hint: "Regenerated automatically on your next dev server or production build."
+                    .into(),
+            },
+            ClassificationRule {
+                id: "terraform-cache".into(),
+                name: "Terraform Provider Cache".into(),
+                ecosystem: "terraform".into(),
+                target_patterns: vec![".terraform".into()],
+                required_manifests: vec![],
+                negative_guards: vec!["src".into()],
+                default_risk: RiskLevel::R2Moderate,
+                rebuild_hint: "Reinstallable anytime with terraform init.".into(),
+            },
+            ClassificationRule {
+                id: "electron-chromium-cache".into(),
+                name: "Electron and Chromium App Cache".into(),
+                ecosystem: "electron".into(),
+                target_patterns: vec![
+                    "GPUCache".into(),
+                    "Code Cache".into(),
+                    "DawnCache".into(),
+                    "DawnGraphiteCache".into(),
+                    "DawnWebGPUCache".into(),
+                    "GrShaderCache".into(),
+                    "ShaderCache".into(),
+                    "Cache_Data".into(),
+                ],
+                required_manifests: vec![],
+                negative_guards: vec![],
+                default_risk: RiskLevel::R1Low,
+                rebuild_hint: "Recreated automatically when the desktop app next launches.".into(),
             },
             ClassificationRule {
                 id: "python-cache".into(),
@@ -178,13 +243,30 @@ impl RuleEngine {
         ]
     }
 
-    /// Evaluates if a given directory path matches a rule, respecting negative guards.
+    /// Checks whether `dir_path` contains a valid Freedesktop `CACHEDIR.TAG` marker file.
+    pub fn has_valid_cachedir_tag(dir_path: &Path) -> bool {
+        let tag_path = dir_path.join("CACHEDIR.TAG");
+        let Ok(mut f) = File::open(&tag_path) else {
+            return false;
+        };
+        let mut buf = [0u8; 64];
+        let Ok(n) = f.read(&mut buf) else {
+            return false;
+        };
+        std::str::from_utf8(&buf[..n])
+            .map(|s| s.starts_with(CACHEDIR_TAG_SIGNATURE))
+            .unwrap_or(false)
+    }
+
+    /// Evaluates if a given directory path matches a rule, respecting negative guards
+    /// and standard `CACHEDIR.TAG` cache markers.
     pub fn evaluate_directory(&self, dir_name: &str, dir_path: &Path) -> Option<&ClassificationRule> {
         let guards = ["src", "lib", "tests", "include", "components", "pages"];
         if guards.contains(&dir_name) {
             return None;
         }
 
+        // First match explicit named rules
         for rule in &self.rules {
             if rule.target_patterns.iter().any(|pattern| pattern == dir_name) {
                 if let Some(parent) = dir_path.parent() {
@@ -202,6 +284,12 @@ impl RuleEngine {
                 }
             }
         }
+
+        // Fallback: standard CACHEDIR.TAG directory marker
+        if Self::has_valid_cachedir_tag(dir_path) {
+            return Some(&self.cachedir_tag_rule);
+        }
+
         None
     }
 }
@@ -223,5 +311,48 @@ mod tests {
         let path = Path::new("/projects/app/__pycache__");
         let rule = engine.evaluate_directory("__pycache__", path).unwrap();
         assert_eq!(rule.default_risk, RiskLevel::R1Low);
+    }
+
+    #[test]
+    fn test_cachedir_tag_and_modern_web_and_electron_rules() {
+        let tmp = tempfile::tempdir().unwrap();
+        let engine = RuleEngine::new();
+
+        // 1. CACHEDIR.TAG detection
+        let custom_cache = tmp.path().join("my_tool_cache");
+        std::fs::create_dir_all(&custom_cache).unwrap();
+        std::fs::write(
+            custom_cache.join("CACHEDIR.TAG"),
+            "Signature: 8a477f597d28d172789f06886806bc55\n# Created by Cleora test\n",
+        )
+        .unwrap();
+        let tag_rule = engine
+            .evaluate_directory("my_tool_cache", &custom_cache)
+            .unwrap();
+        assert_eq!(tag_rule.id, "cachedir-tag");
+        assert_eq!(tag_rule.default_risk, RiskLevel::R1Low);
+
+        // 2. Web framework (.next, .turbo, .svelte-kit, .nuxt)
+        let web_app = tmp.path().join("webapp");
+        std::fs::create_dir_all(web_app.join(".next")).unwrap();
+        std::fs::write(web_app.join("package.json"), b"{}").unwrap();
+        let next_rule = engine
+            .evaluate_directory(".next", &web_app.join(".next"))
+            .unwrap();
+        assert_eq!(next_rule.ecosystem, "web");
+
+        // 3. Terraform & Electron GPUCache
+        let tf = tmp.path().join("infra/.terraform");
+        std::fs::create_dir_all(&tf).unwrap();
+        assert_eq!(
+            engine.evaluate_directory(".terraform", &tf).unwrap().ecosystem,
+            "terraform"
+        );
+        let gpu = tmp.path().join("app/GPUCache");
+        std::fs::create_dir_all(&gpu).unwrap();
+        assert_eq!(
+            engine.evaluate_directory("GPUCache", &gpu).unwrap().ecosystem,
+            "electron"
+        );
     }
 }

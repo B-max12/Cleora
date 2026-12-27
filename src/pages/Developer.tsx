@@ -11,12 +11,16 @@ import {
   apiRevealPath,
   apiRunToolAction,
   apiThawProjectFolder,
+  apiScanGitWorktrees,
+  apiRemoveGitWorktree,
 } from '../lib/ipc/commands';
 import type {
   DeepForensicsReport,
   DevEnvironmentItem,
   FreezableProject,
   FrozenProjectRecord,
+  GitWorktreeInfo,
+  WorktreeScanReport,
 } from '../lib/ipc/types';
 import { ConfirmActionModal } from '../components/common/ConfirmActionModal';
 import {
@@ -35,6 +39,8 @@ import {
   FolderOpen,
   ExternalLink,
   Copy,
+  Trash2,
+  GitPullRequest,
 } from 'lucide-react';
 
 export const DeveloperPage: React.FC = () => {
@@ -47,11 +53,14 @@ export const DeveloperPage: React.FC = () => {
     homeDir,
   } = useAppStore();
 
-  const [activeTab, setActiveTab] = useState<'toolchains' | 'freezer' | 'ai_forensics'>('toolchains');
+  const [activeTab, setActiveTab] = useState<'toolchains' | 'worktrees' | 'freezer' | 'ai_forensics'>('toolchains');
   const [envItems, setEnvItems] = useState<DevEnvironmentItem[]>([]);
   const [projectsRoot, setProjectsRoot] = useState(selectedScanPath || homeDir || '');
   const [freezable, setFreezable] = useState<FreezableProject[]>([]);
   const [frozenList, setFrozenList] = useState<FrozenProjectRecord[]>([]);
+  const [worktreeReport, setWorktreeReport] = useState<WorktreeScanReport | null>(null);
+  const [checkGithubPrs, setCheckGithubPrs] = useState(false);
+  const [scanningWorktrees, setScanningWorktrees] = useState(false);
   const [forensics, setForensics] = useState<DeepForensicsReport | null>(null);
   const [loading, setLoading] = useState(false);
   const [runningId, setRunningId] = useState<string | null>(null);
@@ -108,6 +117,93 @@ export const DeveloperPage: React.FC = () => {
     } finally {
       setLoading(false);
     }
+  };
+
+  const handleScanWorktrees = async (includePrs = checkGithubPrs) => {
+    setScanningWorktrees(true);
+    try {
+      const rep = await apiScanGitWorktrees(projectsRoot || undefined, includePrs);
+      setWorktreeReport(rep);
+    } finally {
+      setScanningWorktrees(false);
+    }
+  };
+
+  const requestFreezeWorktree = (wt: GitWorktreeInfo) => {
+    setConfirmModal({
+      isOpen: true,
+      title: `Freeze Git Worktree "${wt.name}"`,
+      description:
+        'Hibernates this worktree (preserving all code and uncommitted changes!) into a BLAKE3-verified .cleora.tar.zst capsule while stripping rebuildable caches, then moves the worktree directory safely to OS Trash.',
+      details: [
+        `Worktree: ${wt.path}`,
+        `Branch: ${wt.branch} (${wt.commit_short})`,
+        `Current size: ${formatBytes(wt.size_bytes)}`,
+        wt.dirty_files_count > 0
+          ? `Includes ${wt.dirty_files_count} uncommitted file(s) — safely preserved inside capsule`
+          : 'Working tree is clean',
+      ],
+      confirmLabel: 'Freeze Worktree Safely',
+      onConfirm: async () => {
+        setConfirmModal((p) => ({ ...p, isOpen: false }));
+        setRunningId(wt.id);
+        setBanner(null);
+        try {
+          const res = await apiFreezeProjectFolder(wt.path);
+          setBanner({
+            type: 'success',
+            title: `Frozen worktree "${wt.name}" — saved ${formatBytes(res.bytes_saved)}`,
+            detail: `Verified capsule saved to ${res.archive_path}`,
+          });
+          await Promise.all([loadAll(), handleScanWorktrees()]);
+        } catch (err: any) {
+          setBanner({
+            type: 'error',
+            title: `Could not freeze worktree "${wt.name}"`,
+            detail: cleanDisplayText(err?.toString() || 'Freeze error'),
+          });
+        } finally {
+          setRunningId(null);
+        }
+      },
+    });
+  };
+
+  const requestRemoveCleanWorktree = (wt: GitWorktreeInfo) => {
+    setConfirmModal({
+      isOpen: true,
+      title: `Remove Clean Worktree "${wt.name}"`,
+      description:
+        'Runs hardened `git worktree remove` on this clean linked worktree after re-verifying there are zero uncommitted files. Dirty worktrees are strictly blocked.',
+      details: [
+        `Worktree: ${wt.path}`,
+        `Main repo: ${wt.main_repo_path || 'Detected via gitdir'}`,
+        `Branch: ${wt.branch} · Size: ${formatBytes(wt.size_bytes)}`,
+      ],
+      confirmLabel: 'Remove Clean Worktree',
+      onConfirm: async () => {
+        setConfirmModal((p) => ({ ...p, isOpen: false }));
+        setRunningId(wt.id);
+        setBanner(null);
+        try {
+          const msg = await apiRemoveGitWorktree(wt.path);
+          setBanner({
+            type: 'success',
+            title: `Removed worktree "${wt.name}"`,
+            detail: msg,
+          });
+          await handleScanWorktrees();
+        } catch (err: any) {
+          setBanner({
+            type: 'error',
+            title: `Blocked removing "${wt.name}"`,
+            detail: cleanDisplayText(err?.toString() || 'Removal failed'),
+          });
+        } finally {
+          setRunningId(null);
+        }
+      },
+    });
   };
 
   const handleRunAction = async (item: DevEnvironmentItem) => {
@@ -247,6 +343,21 @@ export const DeveloperPage: React.FC = () => {
         >
           <Code2 className="w-3.5 h-3.5" />
           <span>Toolchains ({envItems.length})</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            setActiveTab('worktrees');
+            if (!worktreeReport) handleScanWorktrees();
+          }}
+          className={`flex items-center gap-1.5 px-3.5 py-2 rounded-input text-xs font-semibold border cursor-pointer ${
+            activeTab === 'worktrees'
+              ? 'bg-accent text-accent-contrast border-accent'
+              : 'bg-surface border-border text-text-muted hover:text-text'
+          }`}
+        >
+          <GitBranch className="w-3.5 h-3.5" />
+          <span>Git Worktrees ({worktreeReport?.total_worktrees ?? 0})</span>
         </button>
         <button
           type="button"
@@ -401,6 +512,189 @@ export const DeveloperPage: React.FC = () => {
                   );
                 })}
               </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* TAB: Git Worktrees & PR Inspector */}
+      {activeTab === 'worktrees' && (
+        <div className="space-y-5">
+          <div className="p-4 rounded-card bg-surface border border-border space-y-3">
+            <div className="flex flex-wrap items-center gap-3">
+              <input
+                type="text"
+                value={projectsRoot}
+                onChange={(e) => setProjectsRoot(e.target.value)}
+                placeholder="Projects root to inspect for linked Git worktrees..."
+                className="flex-1 min-w-[220px] px-3 py-2 rounded-input bg-surface-raised border border-border text-xs font-mono text-text focus:outline-none focus:border-accent"
+              />
+              <button
+                type="button"
+                onClick={async () => {
+                  const p = await apiPickDirectory();
+                  if (p) setProjectsRoot(p);
+                }}
+                className="flex items-center gap-1.5 px-3 py-2 rounded-input bg-surface-raised border border-border text-xs font-medium text-text cursor-pointer"
+              >
+                <FolderOpen className="w-3.5 h-3.5 text-accent" />
+                <span>Browse</span>
+              </button>
+              <button
+                type="button"
+                disabled={scanningWorktrees}
+                onClick={() => handleScanWorktrees(checkGithubPrs)}
+                className="flex items-center gap-1.5 px-4 py-2 rounded-input bg-accent text-accent-contrast text-xs font-semibold cursor-pointer disabled:opacity-50"
+              >
+                {scanningWorktrees ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <GitBranch className="w-3.5 h-3.5" />
+                )}
+                <span>Scan Worktrees</span>
+              </button>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-border text-xs text-text-muted">
+              <label className="inline-flex items-center gap-2 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={checkGithubPrs}
+                  onChange={(e) => setCheckGithubPrs(e.target.checked)}
+                  className="accent-accent"
+                />
+                <span className="text-text font-medium">Check GitHub PR status via `gh` CLI</span>
+                <span className="text-[11px]">(opt-in; off by default for 100% offline runs)</span>
+              </label>
+              <span className="text-[11px] flex items-center gap-1 text-success">
+                <ShieldCheck className="w-3.5 h-3.5" />
+                Hardened git (`core.hooksPath=/dev/null`, no lazy fetch, 5s timeout)
+              </span>
+            </div>
+          </div>
+
+          {worktreeReport && (
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+              <div className="p-4 rounded-card bg-surface border border-border">
+                <div className="text-text-muted">Linked Worktrees Found</div>
+                <div className="text-xl font-bold text-text mt-1">
+                  {worktreeReport.total_worktrees}
+                </div>
+              </div>
+              <div className="p-4 rounded-card bg-surface border border-border">
+                <div className="text-text-muted">Total Worktree Footprint</div>
+                <div className="text-xl font-bold text-accent mt-1">
+                  {formatBytes(worktreeReport.total_bytes)}
+                </div>
+              </div>
+              <div className="p-4 rounded-card bg-surface border border-border">
+                <div className="text-text-muted">Clean / Safe to Reclaim</div>
+                <div className="text-xl font-bold text-success mt-1">
+                  {formatBytes(worktreeReport.safe_to_reclaim_bytes)}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {!worktreeReport || worktreeReport.worktrees.length === 0 ? (
+            <div className="p-10 rounded-card bg-surface border border-border text-center text-xs text-text-muted space-y-2">
+              <GitBranch className="w-8 h-8 mx-auto text-accent opacity-60" />
+              <div className="font-semibold text-text">No linked Git worktrees found</div>
+              <p className="max-w-md mx-auto">
+                Cleora detects linked worktrees (`gitdir: .../worktrees/...`), including stale AI coding-agent worktrees, evaluates clean/dirty/merged-PR status, and lets you 1-click Freeze or safely remove them.
+              </p>
+            </div>
+          ) : (
+            <div className="rounded-card bg-surface border border-border divide-y divide-border/60">
+              {worktreeReport.worktrees.map((wt) => {
+                const isSafe = wt.verdict_level === 'safe';
+                const isKeep = wt.verdict_level === 'keep';
+                return (
+                  <div
+                    key={wt.id}
+                    className="p-4 flex flex-wrap items-start justify-between gap-4 text-xs"
+                  >
+                    <div className="min-w-0 flex-1 space-y-1.5">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="font-bold text-text text-sm">{wt.name}</span>
+                        <span className="font-mono text-[11px] px-2 py-0.5 rounded bg-surface-raised border border-border text-accent">
+                          {wt.branch} · {wt.commit_short}
+                        </span>
+                        <span
+                          className={`text-[10px] font-bold uppercase px-2 py-0.5 rounded ${
+                            isSafe
+                              ? 'bg-success/15 text-success'
+                              : isKeep
+                                ? 'bg-danger/15 text-danger'
+                                : 'bg-warning/15 text-warning'
+                          }`}
+                        >
+                          {wt.dirty_files_count > 0
+                            ? `${wt.dirty_files_count} Dirty`
+                            : wt.unpushed_commits > 0
+                              ? `${wt.unpushed_commits} Unpushed`
+                              : 'Clean'}
+                        </span>
+                        {wt.pr_state && (
+                          <span
+                            className={`inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded ${
+                              wt.pr_state === 'MERGED'
+                                ? 'bg-violet-500/20 text-violet-300'
+                                : 'bg-cyan-500/15 text-cyan-300'
+                            }`}
+                          >
+                            <GitPullRequest className="w-3 h-3" />
+                            PR #{wt.pr_number} {wt.pr_state}
+                          </span>
+                        )}
+                      </div>
+                      <div className="font-mono text-[11px] text-text-muted break-all">
+                        {wt.path}
+                      </div>
+                      <div className="text-[11px] text-text-muted">
+                        <strong className="text-text">Verdict:</strong> {wt.verdict}
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2 shrink-0">
+                      <span className="font-mono font-bold text-text mr-1">
+                        {formatBytes(wt.size_bytes)}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => apiRevealPath(wt.path)}
+                        title="Open in File Manager"
+                        className="p-1.5 rounded-input bg-surface-raised border border-border text-text-muted hover:text-accent cursor-pointer"
+                      >
+                        <ExternalLink className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        disabled={runningId !== null}
+                        onClick={() => requestFreezeWorktree(wt)}
+                        className="flex items-center gap-1 px-3 py-1.5 rounded-input bg-accent text-accent-contrast font-semibold cursor-pointer disabled:opacity-50"
+                      >
+                        <Snowflake className="w-3.5 h-3.5" />
+                        <span>Freeze Worktree</span>
+                      </button>
+                      <button
+                        type="button"
+                        disabled={runningId !== null || wt.dirty_files_count > 0}
+                        title={
+                          wt.dirty_files_count > 0
+                            ? 'Blocked: worktree has uncommitted changes. Freeze it instead.'
+                            : 'Safely remove clean linked worktree'
+                        }
+                        onClick={() => requestRemoveCleanWorktree(wt)}
+                        className="flex items-center gap-1 px-3 py-1.5 rounded-input bg-surface-raised border border-border hover:border-danger text-text font-semibold cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                      >
+                        <Trash2 className="w-3.5 h-3.5 text-danger" />
+                        <span>Remove Clean</span>
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
             </div>
           )}
         </div>

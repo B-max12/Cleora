@@ -1,30 +1,33 @@
 import React, { useMemo, useState } from 'react';
-import type { ScannedEntry } from '../../lib/ipc/types';
+import type { ScannedEntry, Suggestion } from '../../lib/ipc/types';
 import { formatBytes } from '../../lib/format/bytes';
+import { buildLiquidTree, type LiquidTreeNode, type MapFilterConfig } from './LiquidTreemap';
 import { ArrowLeft, Home } from 'lucide-react';
 
 interface SunburstProps {
   entries: ScannedEntry[];
+  suggestions?: Suggestion[];
+  filterConfig?: MapFilterConfig;
   onSelectPath?: (path: string) => void;
 }
 
-interface TreeNode {
-  name: string;
-  path: string;
-  size: number;
-  isDir: boolean;
-  children: Map<string, TreeNode>;
-}
+const DEFAULT_FILTER: MapFilterConfig = {
+  mode: 'all',
+  minSizeBytes: 0,
+  minAgeDays: 0,
+  categories: [],
+  searchQuery: '',
+};
 
-const PALETTE = [
-  'oklch(0.65 0.19 250)',
-  'oklch(0.66 0.17 155)',
-  'oklch(0.72 0.17 70)',
-  'oklch(0.64 0.20 25)',
-  'oklch(0.65 0.18 300)',
-  'oklch(0.68 0.15 200)',
-  'oklch(0.70 0.16 115)',
-  'oklch(0.63 0.19 345)',
+const GLASS_STOPS: Array<[string, string]> = [
+  ['#38bdf8', '#0284c7'],
+  ['#a78bfa', '#6d28d9'],
+  ['#34d399', '#059669'],
+  ['#fb7185', '#e11d48'],
+  ['#fbbf24', '#d97706'],
+  ['#22d3ee', '#0e7490'],
+  ['#f472b6', '#be185d'],
+  ['#818cf8', '#4338ca'],
 ];
 
 function polarToCartesian(cx: number, cy: number, r: number, angleRad: number) {
@@ -55,44 +58,26 @@ function describeArc(
 }
 
 /**
- * DaisyDisk-style interactive 2-ring radial Sunburst storage explorer.
+ * Glossy Liquid-Glass 2-ring interactive Sunburst storage explorer.
  */
-export const Sunburst: React.FC<SunburstProps> = ({ entries, onSelectPath }) => {
+export const Sunburst: React.FC<SunburstProps> = ({
+  entries,
+  suggestions = [],
+  filterConfig = DEFAULT_FILTER,
+  onSelectPath,
+}) => {
   const [breadcrumbs, setBreadcrumbs] = useState<string[]>([]);
-  const [hovered, setHovered] = useState<{ name: string; path: string; size: number; pct: number } | null>(null);
+  const [hovered, setHovered] = useState<{
+    name: string;
+    path: string;
+    size: number;
+    pct: number;
+  } | null>(null);
 
-  const rootNode = useMemo(() => {
-    const root: TreeNode = { name: 'Root', path: '', size: 0, isDir: true, children: new Map() };
-    if (entries.length === 0) return root;
-
-    const sorted = [...entries].sort((a, b) => a.path.length - b.path.length);
-    const basePath = sorted[0].path.replace(/\\/g, '/').replace(/\/$/, '');
-    root.path = basePath;
-    root.name = basePath.split('/').pop() || basePath || 'Root';
-
-    for (const entry of entries) {
-      if (entry.is_dir || entry.size_bytes <= 0) continue;
-      const norm = entry.path.replace(/\\/g, '/');
-      const rel = norm.startsWith(basePath) ? norm.slice(basePath.length).replace(/^\//, '') : norm;
-      const parts = rel.split('/').filter(Boolean);
-      let curr = root;
-      curr.size += entry.size_bytes;
-      let accPath = basePath;
-      for (let i = 0; i < parts.length; i++) {
-        const seg = parts[i];
-        accPath = `${accPath}/${seg}`;
-        const isLast = i === parts.length - 1;
-        let child = curr.children.get(seg);
-        if (!child) {
-          child = { name: seg, path: accPath, size: 0, isDir: !isLast, children: new Map() };
-          curr.children.set(seg, child);
-        }
-        child.size += entry.size_bytes;
-        curr = child;
-      }
-    }
-    return root;
-  }, [entries]);
+  const rootNode = useMemo(
+    () => buildLiquidTree(entries, suggestions, filterConfig),
+    [entries, suggestions, filterConfig]
+  );
 
   const activeNode = useMemo(() => {
     let curr = rootNode;
@@ -105,50 +90,58 @@ export const Sunburst: React.FC<SunburstProps> = ({ entries, onSelectPath }) => 
   }, [rootNode, breadcrumbs]);
 
   const arcs = useMemo(() => {
-    const items = Array.from(activeNode.children.values())
-      .filter((c) => c.size > 0)
-      .sort((a, b) => b.size - a.size)
-      .slice(0, 16);
-    const total = items.reduce((sum, i) => sum + i.size, 0) || 1;
+    let items = Array.from(activeNode.children.values())
+      .filter((c) => c.size_bytes > 0)
+      .sort((a, b) => b.size_bytes - a.size_bytes);
+    if (filterConfig.mode === 'matches') {
+      items = items.filter((c) => c.matchesFilter);
+    }
+    items = items.slice(0, 16);
+
+    const total = items.reduce((sum, i) => sum + i.size_bytes, 0) || 1;
     let angle = -Math.PI / 2;
     const out: Array<{
       key: string;
       d: string;
+      gradId: string;
       color: string;
-      node: TreeNode;
+      node: LiquidTreeNode;
       pct: number;
       depth: number;
     }> = [];
 
     items.forEach((child, idx) => {
-      const span = (child.size / total) * Math.PI * 2;
+      const span = (child.size_bytes / total) * Math.PI * 2;
       if (span < 0.015) return;
-      const color = PALETTE[idx % PALETTE.length];
+      const palIdx = idx % GLASS_STOPS.length;
+      const gradId = `sunburst-glass-${palIdx}`;
+      const color = GLASS_STOPS[palIdx][0];
       out.push({
         key: child.path,
-        d: describeArc(200, 200, 74, 132, angle, angle + span - 0.008),
+        d: describeArc(200, 200, 74, 134, angle, angle + span - 0.01),
+        gradId,
         color,
         node: child,
-        pct: Math.round((child.size / total) * 100),
+        pct: Math.round((child.size_bytes / total) * 100),
         depth: 1,
       });
 
-      // Outer ring for children
       const grandChildren = Array.from(child.children.values())
-        .filter((g) => g.size > 0)
-        .sort((a, b) => b.size - a.size)
+        .filter((g) => g.size_bytes > 0)
+        .sort((a, b) => b.size_bytes - a.size_bytes)
         .slice(0, 8);
-      const gcTotal = grandChildren.reduce((s, g) => s + g.size, 0) || child.size;
+      const gcTotal = grandChildren.reduce((s, g) => s + g.size_bytes, 0) || child.size_bytes;
       let gcAngle = angle;
       for (const gc of grandChildren) {
-        const gcSpan = (gc.size / gcTotal) * span;
+        const gcSpan = (gc.size_bytes / gcTotal) * span;
         if (gcSpan < 0.02) continue;
         out.push({
           key: gc.path,
-          d: describeArc(200, 200, 136, 182, gcAngle, gcAngle + gcSpan - 0.006),
+          d: describeArc(200, 200, 138, 184, gcAngle, gcAngle + gcSpan - 0.008),
+          gradId,
           color,
           node: gc,
-          pct: Math.round((gc.size / total) * 100),
+          pct: Math.round((gc.size_bytes / total) * 100),
           depth: 2,
         });
         gcAngle += gcSpan;
@@ -158,10 +151,10 @@ export const Sunburst: React.FC<SunburstProps> = ({ entries, onSelectPath }) => 
     });
 
     return out;
-  }, [activeNode]);
+  }, [activeNode, filterConfig.mode]);
 
-  const handleDrill = (node: TreeNode) => {
-    if (node.isDir && node.children.size > 0) {
+  const handleDrill = (node: LiquidTreeNode) => {
+    if (node.is_dir && node.children.size > 0) {
       const base = activeNode.path.replace(/\/$/, '');
       const rel = node.path.startsWith(base)
         ? node.path.slice(base.length).replace(/^\//, '').split('/').filter(Boolean)
@@ -208,38 +201,69 @@ export const Sunburst: React.FC<SunburstProps> = ({ entries, onSelectPath }) => 
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6 items-center">
         <div className="flex justify-center">
-          <svg viewBox="0 0 400 400" className="w-full max-w-[360px] h-auto">
+          <svg viewBox="0 0 400 400" className="w-full max-w-[380px] h-auto drop-shadow-xl">
+            <defs>
+              {GLASS_STOPS.map(([light, dark], i) => (
+                <radialGradient
+                  key={i}
+                  id={`sunburst-glass-${i}`}
+                  cx="35%"
+                  cy="30%"
+                  r="75%"
+                >
+                  <stop offset="0%" stopColor={light} stopOpacity="0.96" />
+                  <stop offset="100%" stopColor={dark} stopOpacity="0.88" />
+                </radialGradient>
+              ))}
+              <radialGradient id="sunburst-center-glow" cx="50%" cy="50%" r="50%">
+                <stop offset="0%" stopColor="rgba(56,189,248,0.16)" />
+                <stop offset="100%" stopColor="rgba(15,23,42,0.0)" />
+              </radialGradient>
+            </defs>
+
+            <circle cx="200" cy="200" r="70" fill="url(#sunburst-center-glow)" />
+
             {arcs.map((a) => (
               <path
                 key={a.key}
                 d={a.d}
-                fill={a.color}
-                fillOpacity={a.depth === 1 ? 0.9 : 0.55}
-                stroke="var(--bg)"
-                strokeWidth="1.5"
-                className="cursor-pointer hover:opacity-100 transition-opacity"
+                fill={`url(#${a.gradId})`}
+                fillOpacity={a.depth === 1 ? 0.94 : 0.62}
+                stroke="rgba(255,255,255,0.22)"
+                strokeWidth={a.depth === 1 ? '1.3' : '0.9'}
+                className="cursor-pointer hover:brightness-125 transition-all"
                 onMouseEnter={() =>
-                  setHovered({ name: a.node.name, path: a.node.path, size: a.node.size, pct: a.pct })
+                  setHovered({
+                    name: a.node.name,
+                    path: a.node.path,
+                    size: a.node.size_bytes,
+                    pct: a.pct,
+                  })
                 }
                 onMouseLeave={() => setHovered(null)}
                 onClick={() => handleDrill(a.node)}
               />
             ))}
             <text x="200" y="192" textAnchor="middle" className="fill-text text-sm font-bold">
-              {formatBytes(hovered ? hovered.size : activeNode.size)}
+              {formatBytes(hovered ? hovered.size : activeNode.size_bytes)}
             </text>
             <text x="200" y="212" textAnchor="middle" className="fill-text-muted text-[11px]">
               {(hovered ? hovered.name : activeNode.name).slice(0, 22)}
             </text>
             {hovered && (
-              <text x="200" y="228" textAnchor="middle" className="fill-accent text-[11px] font-semibold">
+              <text
+                x="200"
+                y="228"
+                textAnchor="middle"
+                className="fill-accent text-[11px] font-semibold"
+              >
                 {hovered.pct}% of view
               </text>
             )}
           </svg>
         </div>
 
-        <div className="space-y-2 max-h-[340px] overflow-y-auto pr-1">
+        <div className="space-y-2 max-h-[360px] overflow-y-auto pr-1">
           <div className="text-[11px] font-bold uppercase tracking-wider text-text-muted">
             Top Segments (Click to drill in)
           </div>
@@ -260,7 +284,7 @@ export const Sunburst: React.FC<SunburstProps> = ({ entries, onSelectPath }) => 
                   <span className="truncate font-medium text-text">{a.node.name}</span>
                 </div>
                 <span className="font-mono font-semibold text-text-muted shrink-0">
-                  {formatBytes(a.node.size)} ({a.pct}%)
+                  {formatBytes(a.node.size_bytes)} ({a.pct}%)
                 </span>
               </button>
             ))}
