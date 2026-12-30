@@ -15,5 +15,7 @@ pub use reveal::reveal_in_file_manager;
 pub use runner::{AllowlistedActionSpec, ToolExecutionResult, ToolRunner};
 pub use startup::{StartupEntry, StartupMonitor};
 pub use trash::{TrashError, TrashProvider};
-pub use updater::{UpdateCheckResult, UpdateChecker};
+pub use updater::{
+    UpdateCheckResult, UpdateChecker, UpdateDownloadProgress, VerifiedUpdateArtifact,
+};
 pub use volumes::{VolumeInfo, VolumeProvider};

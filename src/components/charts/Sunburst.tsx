@@ -20,14 +20,14 @@ const DEFAULT_FILTER: MapFilterConfig = {
 };
 
 const GLASS_STOPS: Array<[string, string]> = [
-  ['#38bdf8', '#0284c7'],
-  ['#a78bfa', '#6d28d9'],
-  ['#34d399', '#059669'],
-  ['#fb7185', '#e11d48'],
-  ['#fbbf24', '#d97706'],
-  ['#22d3ee', '#0e7490'],
-  ['#f472b6', '#be185d'],
-  ['#818cf8', '#4338ca'],
+  ['#006D77', '#004D54'],
+  ['#83C5BE', '#599E96'],
+  ['#344E41', '#21332A'],
+  ['#FFBA08', '#C48E00'],
+  ['#9D0208', '#6B0105'],
+  ['#FFDDD2', '#DFB2A4'],
+  ['#ADB5BD', '#6C757D'],
+  ['#495057', '#343A40'],
 ];
 
 function polarToCartesian(cx: number, cy: number, r: number, angleRad: number) {

@@ -26,7 +26,7 @@ export const SelectionBar: React.FC = () => {
   const totalBytes = selectedPlanItems.reduce((sum, item) => sum + item.size_bytes, 0);
 
   return (
-    <div className="px-6 py-3 bg-surface border-t border-accent/40 shadow-lg flex flex-wrap items-center justify-between gap-3 shrink-0 select-none">
+    <div className="px-6 py-3 glass-bar border-t flex flex-wrap items-center justify-between gap-3 shrink-0 select-none">
       <div className="flex items-center gap-3 min-w-0">
         <div className="w-8 h-8 rounded-input bg-accent/15 border border-accent/30 text-accent flex items-center justify-center shrink-0">
           <Trash2 className="w-4 h-4" />
@@ -52,7 +52,7 @@ export const SelectionBar: React.FC = () => {
         <button
           type="button"
           onClick={clearPlanItems}
-          className="flex items-center gap-1 px-3 py-1.5 rounded-input bg-surface-raised border border-border hover:bg-border text-xs font-medium text-text-muted hover:text-text transition-colors cursor-pointer"
+          className="flex items-center gap-1 px-3 py-1.5 rounded-input glass-btn text-xs font-medium text-text-muted hover:text-text cursor-pointer"
         >
           <X className="w-3.5 h-3.5" />
           <span>Clear</span>
@@ -60,7 +60,7 @@ export const SelectionBar: React.FC = () => {
         <button
           type="button"
           onClick={() => setActiveView('review_plan')}
-          className="flex items-center gap-1.5 px-4 py-1.5 rounded-input bg-accent text-accent-contrast text-xs font-semibold shadow-sm hover:opacity-90 transition-opacity cursor-pointer"
+          className="flex items-center gap-1.5 px-4 py-1.5 rounded-input glass-btn-primary text-xs font-semibold cursor-pointer"
         >
           <span>Review &amp; Clean</span>
           <ArrowRight className="w-3.5 h-3.5" />

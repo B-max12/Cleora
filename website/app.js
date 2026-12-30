@@ -900,7 +900,7 @@
 yay -S cleora-bin
 
 # Or run the universal AppImage directly
-curl -fsSL -o Cleora.AppImage https://github.com/B-max12/Cleora/releases/latest/download/Cleora_0.4.0_amd64.AppImage
+curl -fsSL -o Cleora.AppImage https://github.com/B-max12/Cleora/releases/latest/download/Cleora_0.5.0_amd64.AppImage
 chmod +x Cleora.AppImage && ./Cleora.AppImage`,
     },
     windows: {
@@ -908,7 +908,7 @@ chmod +x Cleora.AppImage && ./Cleora.AppImage`,
       cmd: `# Install via Winget manifest
 winget install --id AurLabs.Cleora
 
-# Or download Cleora_0.4.0_x64-setup.exe directly from GitHub Releases`,
+# Or download Cleora_0.5.0_x64-setup.exe directly from GitHub Releases`,
     },
     macos: {
       label: 'macOS Homebrew Cask & Universal Apple Silicon / Intel .dmg',

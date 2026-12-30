@@ -33,6 +33,7 @@ export type AppView =
   | 'action_progress'
   | 'recovery'
   | 'history'
+  | 'community'
   | 'settings'
   | 'help';
 
@@ -42,6 +43,17 @@ export type ThemePreference = 'dark' | 'light' | 'system';
 const UI_MODE_STORAGE_KEY = 'cleora_ui_mode';
 const ONBOARDING_STORAGE_KEY = 'cleora_onboarding_done';
 const THEME_STORAGE_KEY = 'cleora_theme_pref';
+const SIDEBAR_STORAGE_KEY = 'cleora_sidebar_open';
+
+function loadInitialSidebarOpen(): boolean {
+  try {
+    const saved = localStorage.getItem(SIDEBAR_STORAGE_KEY);
+    if (saved === 'false') return false;
+  } catch {
+    // ignore
+  }
+  return true;
+}
 
 function loadInitialUiMode(): UiMode {
   try {
@@ -96,6 +108,10 @@ interface AppStore {
   resolvedTheme: 'dark' | 'light';
   setTheme: (theme: ThemePreference) => void;
   toggleTheme: () => void;
+
+  sidebarOpen: boolean;
+  setSidebarOpen: (open: boolean) => void;
+  toggleSidebar: () => void;
 
   homeDir: string;
   setHomeDir: (dir: string) => void;
@@ -200,6 +216,26 @@ export const useAppStore = create<AppStore>((set) => ({
       }
       document.documentElement.setAttribute('data-theme', next);
       return { theme: next, resolvedTheme: next };
+    }),
+
+  sidebarOpen: loadInitialSidebarOpen(),
+  setSidebarOpen: (sidebarOpen) => {
+    try {
+      localStorage.setItem(SIDEBAR_STORAGE_KEY, String(sidebarOpen));
+    } catch {
+      // ignore
+    }
+    set({ sidebarOpen });
+  },
+  toggleSidebar: () =>
+    set((state) => {
+      const next = !state.sidebarOpen;
+      try {
+        localStorage.setItem(SIDEBAR_STORAGE_KEY, String(next));
+      } catch {
+        // ignore
+      }
+      return { sidebarOpen: next };
     }),
 
   homeDir: '',

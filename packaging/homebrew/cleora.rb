@@ -1,7 +1,7 @@
 cask "cleora" do
   arch arm: "aarch64", intel: "x64"
 
-  version "0.4.0"
+  version "0.5.0"
   sha256 arm:   :no_check,
          intel: :no_check
 

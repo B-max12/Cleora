@@ -17,7 +17,7 @@ export const ActivityBar: React.FC = () => {
   };
 
   return (
-    <div className="h-10 px-5 bg-surface-raised border-t border-border flex items-center justify-between text-xs shrink-0 select-none">
+    <div className="h-10 px-5 glass-bar border-t flex items-center justify-between text-xs shrink-0 select-none">
       <div className="flex items-center gap-3">
         <Loader2 className="w-4 h-4 text-accent animate-spin" />
         <span className="font-medium text-text">

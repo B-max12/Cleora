@@ -142,15 +142,15 @@ function worstAspectRatio(
 function getNodeColor(category: TreeNode['category'], isDir: boolean): string {
   switch (category) {
     case 'cache':
-      return 'oklch(0.60 0.18 290)'; // purple/violet
+      return '#FFBA08';
     case 'duplicate':
-      return 'oklch(0.70 0.16 55)'; // amber/orange
+      return '#006D77';
     case 'protected':
-      return 'oklch(0.58 0.20 25)'; // danger/rose
+      return '#9D0208';
     case 'media':
-      return 'oklch(0.65 0.15 220)'; // cyan/blue
+      return '#344E41';
     default:
-      return isDir ? 'oklch(0.45 0.05 240)' : 'oklch(0.35 0.03 240)';
+      return isDir ? '#495057' : '#343A40';
   }
 }
 
@@ -415,19 +415,19 @@ export const Treemap: React.FC<TreemapProps> = ({ entries, suggestions = [], onS
       {/* Color Legend */}
       <div className="flex items-center gap-4 text-xs text-text-muted flex-wrap px-1">
         <div className="flex items-center gap-1.5">
-          <span className="w-2.5 h-2.5 rounded" style={{ backgroundColor: 'oklch(0.60 0.18 290)' }} />
+          <span className="w-2.5 h-2.5 rounded" style={{ backgroundColor: '#FFBA08' }} />
           <span>Dev Caches</span>
         </div>
         <div className="flex items-center gap-1.5">
-          <span className="w-2.5 h-2.5 rounded" style={{ backgroundColor: 'oklch(0.70 0.16 55)' }} />
+          <span className="w-2.5 h-2.5 rounded" style={{ backgroundColor: '#006D77' }} />
           <span>Duplicates</span>
         </div>
         <div className="flex items-center gap-1.5">
-          <span className="w-2.5 h-2.5 rounded" style={{ backgroundColor: 'oklch(0.58 0.20 25)' }} />
+          <span className="w-2.5 h-2.5 rounded" style={{ backgroundColor: '#9D0208' }} />
           <span>Protected System</span>
         </div>
         <div className="flex items-center gap-1.5">
-          <span className="w-2.5 h-2.5 rounded" style={{ backgroundColor: 'oklch(0.45 0.05 240)' }} />
+          <span className="w-2.5 h-2.5 rounded" style={{ backgroundColor: '#495057' }} />
           <span>Directories</span>
         </div>
       </div>

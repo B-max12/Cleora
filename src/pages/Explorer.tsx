@@ -76,12 +76,12 @@ const AGE_PRESETS: Array<{ label: string; days: number }> = [
 ];
 
 const CATEGORY_PILLS: Array<{ id: MapCategory; label: string; dot: string }> = [
-  { id: 'cache', label: 'Caches', dot: '#8b5cf6' },
-  { id: 'ai_model', label: 'AI Models', dot: '#22d3ee' },
-  { id: 'vm_disk', label: 'VMs / ISOs', dot: '#fb7185' },
-  { id: 'archive', label: 'Archives / SQL', dot: '#fbbf24' },
-  { id: 'media', label: 'Media', dot: '#34d399' },
-  { id: 'protected', label: 'Protected', dot: '#f87171' },
+  { id: 'cache', label: 'Caches', dot: '#FFBA08' },
+  { id: 'ai_model', label: 'AI Models', dot: '#006D77' },
+  { id: 'vm_disk', label: 'VMs / ISOs', dot: '#9D0208' },
+  { id: 'archive', label: 'Archives / SQL', dot: '#344E41' },
+  { id: 'media', label: 'Media', dot: '#83C5BE' },
+  { id: 'protected', label: 'Protected', dot: '#9D0208' },
 ];
 
 export const ExplorerPage: React.FC = () => {
@@ -449,7 +449,7 @@ export const ExplorerPage: React.FC = () => {
             <strong className="text-text">{scanResult.total_files.toLocaleString()}</strong> files scanned
           </span>
           {(scanResult.hardlinks_deduped_count ?? 0) > 0 && (
-            <span className="text-cyan-400">
+            <span className="text-accent">
               {scanResult.hardlinks_deduped_count?.toLocaleString()} hardlinks deduplicated
             </span>
           )}
@@ -675,10 +675,15 @@ export const ExplorerPage: React.FC = () => {
                 suggestions={suggestions}
                 filterConfig={filterConfig}
                 targetPath={trailTargetPath}
-                onSelectTargetPath={setTrailTargetPath}
+                onSelectTargetPath={(path) => {
+                  setTrailTargetPath(path);
+                  setFocusedPath(path);
+                }}
                 onPreviewFile={openQuickPreview}
                 onToggleTrash={handleToggleTrashNode}
                 onShrinkFile={handleShrinkFile}
+                onFreezeFolder={(path) => setFreezeConfirmPath(path)}
+                onLockPath={handleLockPath}
                 onRevealPath={(path) => apiRevealPath(path)}
                 selectedPaths={selectedPathSet}
               />
@@ -780,7 +785,7 @@ export const ExplorerPage: React.FC = () => {
                               setViewMode('trail3d');
                             }}
                             title="Trace in 3D Layer Trail"
-                            className="p-1.5 rounded bg-surface-raised border border-border text-text-muted hover:text-cyan-400 cursor-pointer"
+                            className="p-1.5 rounded bg-surface-raised border border-border text-text-muted hover:text-accent cursor-pointer"
                           >
                             <Layers className="w-3.5 h-3.5" />
                           </button>
@@ -1010,7 +1015,7 @@ export const ExplorerPage: React.FC = () => {
                                 setTrailTargetPath(item.path);
                                 setViewMode('trail3d');
                               }}
-                              className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-surface border border-border text-[10px] text-cyan-400 hover:border-cyan-400 cursor-pointer"
+                              className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-surface border border-border text-[10px] text-accent hover:border-accent cursor-pointer"
                             >
                               <Layers className="w-2.5 h-2.5" /> 3D
                             </button>

@@ -7,6 +7,7 @@ import {
 } from '../../lib/ipc/commands';
 import { formatBytes } from '../../lib/format/bytes';
 import type { TraySummary } from '../../lib/ipc/types';
+import { CleoraLogo } from '../common/CleoraLogo';
 import {
   FolderTree,
   Sparkles,
@@ -75,17 +76,17 @@ export const TrayPopover: React.FC = () => {
   const freePct = Math.max(0, 100 - solidPct - reclaimPct);
 
   return (
-    <div className="w-full h-screen bg-bg text-text p-4 flex flex-col justify-between select-none overflow-hidden border border-border">
+    <div className="w-full h-screen app-glass-canvas text-text p-4 flex flex-col justify-between select-none overflow-hidden border border-border">
       {/* Header */}
       <div className="space-y-3">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2.5">
-            <img src="/logo.png" alt="Cleora" className="w-7 h-7 rounded-md object-contain" />
+            <CleoraLogo size={34} />
             <div>
               <div className="flex items-center gap-1.5">
                 <span className="text-xs font-bold text-text">Cleora</span>
                 <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-accent/15 text-accent">
-                  v{summary?.app_version || '0.4.0'}
+                  v{summary?.app_version || '0.5.0'}
                 </span>
               </div>
               <div className="text-[10px] text-text-muted">Live Disk Meter · 100% Offline</div>

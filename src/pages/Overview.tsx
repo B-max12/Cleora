@@ -10,17 +10,16 @@ import {
   apiMoveFolderToDrive,
   apiUndoMoveFolder,
   apiRevealPath,
+  apiStartScan,
 } from '../lib/ipc/commands';
 import { formatBytes, cleanDisplayText } from '../lib/format/bytes';
 import { StorageRing, type StorageSegment } from '../components/charts/StorageRing';
 import { ConfirmActionModal } from '../components/common/ConfirmActionModal';
-import { InfoTip } from '../components/common/InfoTip';
-import { SafetyBadge } from '../components/common/SafetyBadge';
+import { HomeStorageShowcase } from '../components/home/HomeStorageShowcase';
 import {
   HardDrive,
   Sparkles,
   ArrowRight,
-  RefreshCw,
   PieChart,
   Terminal,
   Copy,
@@ -38,12 +37,7 @@ import {
   FileText,
   CheckSquare,
   Square,
-  Clock,
   Layers,
-  Compass,
-  FolderTree,
-  SlidersHorizontal,
-  Archive,
 } from 'lucide-react';
 
 export const OverviewPage: React.FC = () => {
@@ -60,8 +54,11 @@ export const OverviewPage: React.FC = () => {
     setAuditReport,
     installedSoftware,
     setInstalledSoftware,
+    homeDir,
     selectedScanPath,
     setSelectedScanPath,
+    setScanProgress,
+    setScanResult,
     selectedPlanItems,
     togglePlanItem,
     setActiveView,
@@ -275,6 +272,39 @@ export const OverviewPage: React.FC = () => {
     });
   };
 
+  const handleQuickScanPath = async (targetPath: string) => {
+    const cleanTarget = targetPath || homeDir || auditReport?.home_dir || '/';
+    setSelectedScanPath(cleanTarget);
+    setActiveView('explorer');
+    setScanProgress({
+      scan_id: 'pending',
+      stage: 'discovering',
+      files_seen: 0,
+      bytes_indexed: 0,
+      skipped_count: 0,
+      error_count: 0,
+    });
+    try {
+      const result = await apiStartScan(cleanTarget, 'quick', false, true);
+      setScanResult(result);
+      const [sugs, dups, audit] = await Promise.all([
+        apiListSuggestions(),
+        apiListDuplicates(),
+        apiGetSystemAudit(cleanTarget, true),
+      ]);
+      setSuggestions(sugs);
+      setDuplicates(dups);
+      setAuditReport(audit);
+    } catch (err: unknown) {
+      setScanProgress(null);
+      setActionBanner({
+        type: 'error',
+        title: `Could not scan ${cleanTarget}`,
+        detail: cleanDisplayText(err instanceof Error ? err.message : String(err)),
+      });
+    }
+  };
+
   const spaceHogs = auditReport?.space_hogs || [];
   const moveSuggestions = auditReport?.move_suggestions || [];
   const existingSymlinks = auditReport?.existing_symlinks || [];
@@ -285,41 +315,39 @@ export const OverviewPage: React.FC = () => {
     (a, b) => a + b.size_bytes * Math.max(0, b.file_paths.length - 1),
     0
   );
+  const effectiveHomeDir = homeDir || auditReport?.home_dir || '/home';
 
-  const primaryVol =
-    volumes.find((v) => v.mount_point === '/') || volumes[0] || null;
-  const primaryUsedBytes = primaryVol
-    ? primaryVol.capacity_bytes - primaryVol.available_bytes
-    : 0;
-  const primaryUsedPct =
-    primaryVol && primaryVol.capacity_bytes > 0
-      ? Math.min(100, Math.round((primaryUsedBytes / primaryVol.capacity_bytes) * 100))
-      : 0;
+  const showcaseElement = (
+    <HomeStorageShowcase
+      uiMode={uiMode}
+      setUiMode={setUiMode}
+      volumes={volumes}
+      spaceHogs={spaceHogs}
+      desktopDownloads={desktopDownloads}
+      moveSuggestions={moveSuggestions}
+      existingSymlinks={existingSymlinks}
+      installedSoftware={installedSoftware}
+      homeDir={effectiveHomeDir}
+      quickWinBytes={quickWinBytes}
+      projectCachesBytes={projectCachesBytes}
+      duplicatesBytes={duplicatesBytes}
+      duplicatesCount={duplicates.length}
+      loading={loading}
+      runningActionId={runningActionId}
+      onRefresh={() => loadData(true)}
+      onQuickScanPath={handleQuickScanPath}
+      onRevealPath={(p) => {
+        apiRevealPath(p).catch(() => {});
+      }}
+      onRunQuickWins={handleRunQuickWins}
+      onRunSafeAction={handleRunAction}
+      onNavigate={setActiveView}
+    />
+  );
 
   if (uiMode === 'simple') {
     return (
-      <div className="p-6 md:p-8 max-w-5xl mx-auto space-y-6 select-none">
-        {/* Friendly Header */}
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <div>
-            <h1 className="text-2xl font-bold tracking-tight text-text">
-              Your Storage at a Glance
-            </h1>
-            <p className="text-sm text-text-muted mt-1">
-              Everything is checked locally on your computer. Nothing is deleted without your OK.
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={() => loadData(true)}
-            disabled={loading}
-            className="flex items-center gap-1.5 px-3.5 py-2 rounded-card bg-surface border border-border hover:bg-surface-raised text-xs font-medium text-text transition-colors cursor-pointer"
-          >
-            <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin text-accent' : ''}`} />
-            <span>{loading ? 'Checking...' : 'Check Again'}</span>
-          </button>
-        </div>
-
+      <div className="p-6 md:p-8 max-w-6xl mx-auto space-y-6 select-none">
         {/* Live Action Outcome Banner */}
         {actionBanner && (
           <div
@@ -352,247 +380,7 @@ export const OverviewPage: React.FC = () => {
           </div>
         )}
 
-        {/* Main Drive Health Card */}
-        {primaryVol && (
-          <div className="p-6 rounded-card bg-surface border border-border space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-input bg-accent/15 border border-accent/25 text-accent flex items-center justify-center shrink-0">
-                  <HardDrive className="w-5 h-5" />
-                </div>
-                <div>
-                  <div className="text-sm font-bold text-text">
-                    Main Drive ({cleanDisplayText(primaryVol.display_name)})
-                  </div>
-                  <div className="text-xs text-text-muted">
-                    <strong className="text-success">
-                      {formatBytes(primaryVol.available_bytes)} free
-                    </strong>{' '}
-                    of {formatBytes(primaryVol.capacity_bytes)}
-                  </div>
-                </div>
-              </div>
-              <span
-                className={`text-xs font-semibold px-2.5 py-1 rounded-md ${
-                  primaryUsedPct > 85
-                    ? 'bg-danger/15 text-danger'
-                    : primaryUsedPct > 70
-                    ? 'bg-warning/15 text-warning'
-                    : 'bg-success/15 text-success'
-                }`}
-              >
-                {primaryUsedPct > 85
-                  ? `Running low (${primaryUsedPct}% full)`
-                  : primaryUsedPct > 70
-                  ? `Getting full (${primaryUsedPct}% used)`
-                  : `Healthy (${primaryUsedPct}% used)`}
-              </span>
-            </div>
-
-            <div className="w-full h-2.5 rounded-full bg-surface-raised overflow-hidden">
-              <div
-                className={`h-full rounded-full transition-all ${
-                  primaryUsedPct > 85
-                    ? 'bg-danger'
-                    : primaryUsedPct > 70
-                    ? 'bg-warning'
-                    : 'bg-accent'
-                }`}
-                style={{ width: `${primaryUsedPct}%` }}
-              />
-            </div>
-          </div>
-        )}
-
-        {/* Primary 1-Click Safe Clean Hero */}
-        <div className="p-6 rounded-card bg-surface border border-accent/40 shadow-sm flex flex-wrap items-center justify-between gap-4">
-          <div className="flex items-start gap-3.5 min-w-0 flex-1">
-            <div className="w-11 h-11 rounded-card bg-accent/15 border border-accent/30 text-accent flex items-center justify-center shrink-0">
-              <Zap className="w-6 h-6" />
-            </div>
-            <div className="min-w-0 space-y-1">
-              <div className="flex items-center gap-2 flex-wrap">
-                <h2 className="text-base font-bold text-text">Quick Safe Clean</h2>
-                <SafetyBadge level="safe" />
-                <InfoTip
-                  title="What does Quick Safe Clean remove?"
-                  text="Only temporary browser, app, and package caches that your apps recreate automatically. Your documents, photos, and personal folders are never touched."
-                />
-              </div>
-              <p className="text-xs text-text-muted leading-relaxed">
-                {quickWinBytes > 0
-                  ? `We found ${formatBytes(quickWinBytes)} of temporary junk and caches you can clear safely right now.`
-                  : 'Your temporary caches look clean! Check the tools below to find big files, duplicates, or unused apps.'}
-              </p>
-            </div>
-          </div>
-
-          <div className="shrink-0">
-            {quickWinBytes > 0 ? (
-              <button
-                type="button"
-                disabled={runningActionId !== null}
-                onClick={handleRunQuickWins}
-                className="flex items-center gap-2 px-5 py-2.5 rounded-input bg-accent text-accent-contrast text-xs font-bold shadow-sm hover:opacity-90 transition-opacity disabled:opacity-50 cursor-pointer"
-              >
-                {runningActionId === 'quick-wins-batch' ? (
-                  <Loader2 className="w-4 h-4 animate-spin" />
-                ) : (
-                  <Sparkles className="w-4 h-4" />
-                )}
-                <span>Free Up {formatBytes(quickWinBytes)}</span>
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={() => setActiveView('recommendations')}
-                className="flex items-center gap-1.5 px-4 py-2.5 rounded-input bg-surface-raised border border-border hover:bg-border text-xs font-semibold text-text transition-colors cursor-pointer"
-              >
-                <span>Open Clean Up</span>
-                <ArrowRight className="w-3.5 h-3.5" />
-              </button>
-            )}
-          </div>
-        </div>
-
-        {/* Plain-English Goal Launcher */}
-        <div className="space-y-3">
-          <h2 className="text-sm font-bold text-text">What would you like to do?</h2>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <button
-              type="button"
-              onClick={() => setActiveView('recommendations')}
-              className="text-left p-5 rounded-card bg-surface border border-border hover:border-accent/40 transition-all space-y-2 cursor-pointer group"
-            >
-              <div className="flex items-center justify-between">
-                <div className="w-9 h-9 rounded-input bg-accent/15 text-accent flex items-center justify-center">
-                  <Sparkles className="w-4 h-4" />
-                </div>
-                <ArrowRight className="w-4 h-4 text-text-muted group-hover:text-accent transition-colors" />
-              </div>
-              <div className="text-sm font-bold text-text">Clean Up Junk &amp; Caches</div>
-              <p className="text-xs text-text-muted leading-relaxed">
-                Review temporary caches, big downloads, and safe one-click cleanups.
-              </p>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setActiveView('explorer')}
-              className="text-left p-5 rounded-card bg-surface border border-border hover:border-accent/40 transition-all space-y-2 cursor-pointer group"
-            >
-              <div className="flex items-center justify-between">
-                <div className="w-9 h-9 rounded-input bg-accent/15 text-accent flex items-center justify-center">
-                  <FolderTree className="w-4 h-4" />
-                </div>
-                <ArrowRight className="w-4 h-4 text-text-muted group-hover:text-accent transition-colors" />
-              </div>
-              <div className="text-sm font-bold text-text">See What&apos;s Taking Up Space</div>
-              <p className="text-xs text-text-muted leading-relaxed">
-                Visual map of your biggest folders, old files, and file types.
-              </p>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setActiveView('duplicates')}
-              className="text-left p-5 rounded-card bg-surface border border-border hover:border-accent/40 transition-all space-y-2 cursor-pointer group"
-            >
-              <div className="flex items-center justify-between">
-                <div className="w-9 h-9 rounded-input bg-accent/15 text-accent flex items-center justify-center">
-                  <Copy className="w-4 h-4" />
-                </div>
-                <div className="flex items-center gap-2">
-                  {duplicatesBytes > 0 && (
-                    <span className="text-[11px] font-semibold px-2 py-0.5 rounded-md bg-warning/15 text-warning">
-                      {formatBytes(duplicatesBytes)}
-                    </span>
-                  )}
-                  <ArrowRight className="w-4 h-4 text-text-muted group-hover:text-accent transition-colors" />
-                </div>
-              </div>
-              <div className="text-sm font-bold text-text">Remove Duplicate Files</div>
-              <p className="text-xs text-text-muted leading-relaxed">
-                Find 100% identical copies of photos, videos, and documents.
-              </p>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setActiveView('applications')}
-              className="text-left p-5 rounded-card bg-surface border border-border hover:border-accent/40 transition-all space-y-2 cursor-pointer group"
-            >
-              <div className="flex items-center justify-between">
-                <div className="w-9 h-9 rounded-input bg-accent/15 text-accent flex items-center justify-center">
-                  <Layers className="w-4 h-4" />
-                </div>
-                <div className="flex items-center gap-2">
-                  {installedSoftware.length > 0 && (
-                    <span className="text-[11px] font-semibold px-2 py-0.5 rounded-md bg-surface-raised border border-border text-text-muted">
-                      {installedSoftware.length} apps
-                    </span>
-                  )}
-                  <ArrowRight className="w-4 h-4 text-text-muted group-hover:text-accent transition-colors" />
-                </div>
-              </div>
-              <div className="text-sm font-bold text-text">Uninstall Apps Completely</div>
-              <p className="text-xs text-text-muted leading-relaxed">
-                Remove unused apps along with the hidden leftover folders they leave behind.
-              </p>
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveView('compressor')}
-              className="text-left p-5 rounded-card bg-surface border border-accent/35 hover:border-accent transition-all space-y-2 cursor-pointer group md:col-span-2"
-            >
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2.5">
-                  <div className="w-9 h-9 rounded-input bg-success/15 text-success flex items-center justify-center">
-                    <Archive className="w-4 h-4" />
-                  </div>
-                  <SafetyBadge level="safe" label="0% Data Loss" />
-                </div>
-                <ArrowRight className="w-4 h-4 text-text-muted group-hover:text-accent transition-colors" />
-              </div>
-              <div className="text-sm font-bold text-text">
-                Shrink Large Files Without Deleting Anything
-              </div>
-              <p className="text-xs text-text-muted leading-relaxed">
-                Losslessly compress logs, SQL dumps, PNGs, and VM disks with BLAKE3 verification — keep 100% of your data while freeing gigabytes of disk space.
-              </p>
-            </button>
-          </div>
-        </div>
-        <div className="p-4 rounded-card bg-surface border border-border flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5 text-xs text-text-muted">
-            <SlidersHorizontal className="w-4 h-4 text-accent shrink-0" />
-            <span>
-              Want detailed drive stats, Developer Caches, or Move to Another Drive?
-            </span>
-          </div>
-          <div className="flex items-center gap-2">
-            {volumes.length > 1 && (
-              <button
-                type="button"
-                onClick={() => {
-                  setUiMode('pro');
-                  setActiveView('drive_advisor');
-                }}
-                className="flex items-center gap-1.5 px-3 py-1.5 rounded-input bg-surface-raised border border-border hover:bg-border text-xs font-medium text-text cursor-pointer"
-              >
-                <Compass className="w-3.5 h-3.5 text-accent" />
-                <span>Move to Another Drive</span>
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={() => setUiMode('pro')}
-              className="px-3 py-1.5 rounded-input bg-accent/15 border border-accent/30 text-accent text-xs font-semibold hover:bg-accent/25 transition-colors cursor-pointer"
-            >
-              Switch to Pro Tools
-            </button>
-          </div>
-        </div>
+        {showcaseElement}
 
         <ConfirmActionModal
           isOpen={confirmModal.isOpen}
@@ -609,64 +397,6 @@ export const OverviewPage: React.FC = () => {
 
   return (
     <div className="p-6 md:p-8 max-w-6xl mx-auto space-y-8 select-none">
-      {/* Hero Header */}
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-text">
-            See what is filling your computer
-          </h1>
-          <p className="text-sm text-text-muted mt-1 max-w-2xl">
-            Plain English breakdown of your biggest space users, one click safe cache cleanups, Desktop and Downloads inspector, and installed software uninstaller.
-          </p>
-          {auditReport?.detected_os_label && (
-            <div className="mt-2.5 flex flex-wrap items-center gap-2">
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md bg-accent/10 border border-accent/25 text-accent text-xs font-medium whitespace-nowrap shrink-0">
-                <span>Detected OS: {cleanDisplayText(auditReport.detected_os_label)}</span>
-              </span>
-              {auditReport.detected_package_managers.map((mgr) => (
-                <span
-                  key={mgr}
-                  className="inline-flex items-center px-2.5 py-0.5 rounded-md bg-surface-raised border border-border text-text-muted text-xs font-medium whitespace-nowrap shrink-0"
-                >
-                  {cleanDisplayText(mgr)}
-                </span>
-              ))}
-            </div>
-          )}
-        </div>
-        <div className="flex flex-wrap items-center gap-2.5">
-          {auditReport?.generated_at && (
-            <span className="text-[11px] text-text-muted flex items-center gap-1 mr-1">
-              <Clock className="w-3 h-3" />
-              <span>
-                Checked{' '}
-                {new Date(auditReport.generated_at).toLocaleTimeString([], {
-                  hour: '2-digit',
-                  minute: '2-digit',
-                })}
-              </span>
-            </span>
-          )}
-          <button
-            type="button"
-            onClick={() => loadData(true)}
-            disabled={loading}
-            className="flex items-center gap-1.5 px-3.5 py-2 rounded-card bg-surface border border-border hover:bg-surface-raised text-xs font-medium text-text transition-colors cursor-pointer"
-          >
-            <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin text-accent' : ''}`} />
-            <span>Refresh Audit</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveView('recommendations')}
-            className="flex items-center gap-2 px-4 py-2 rounded-card bg-accent text-accent-contrast font-semibold text-xs shadow-sm hover:opacity-90 transition-opacity cursor-pointer"
-          >
-            <span>Open Clean Up Hub</span>
-            <ArrowRight className="w-4 h-4" />
-          </button>
-        </div>
-      </div>
-
       {/* Live Action Outcome Banner */}
       {actionBanner && (
         <div
@@ -698,6 +428,9 @@ export const OverviewPage: React.FC = () => {
           </button>
         </div>
       )}
+
+      {/* Flagship Bento Disk & Stepped Memory Showcase */}
+      {showcaseElement}
 
       {/* One Big "Free Up Space" Hero Card */}
       {auditReport && quickWinBytes > 0 && (
@@ -1264,10 +997,14 @@ export const OverviewPage: React.FC = () => {
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {volumes.map((vol) => {
-            const usedBytes = vol.capacity_bytes - vol.available_bytes;
+            const usedBytes =
+              typeof vol.used_bytes === 'number' && vol.used_bytes > 0
+                ? vol.used_bytes
+                : Math.max(0, vol.capacity_bytes - vol.available_bytes);
+            const usableDenom = usedBytes + vol.available_bytes;
             const usedRatio =
-              vol.capacity_bytes > 0
-                ? Math.min(100, Math.round((usedBytes / vol.capacity_bytes) * 100))
+              usableDenom > 0
+                ? Math.min(100, Math.round((usedBytes / usableDenom) * 100))
                 : 0;
 
             return (

@@ -5,16 +5,20 @@ use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
 
 fn format_gb(bytes: u64) -> String {
-    format!("{:.2} GB", (bytes as f64) / 1_073_741_824.0)
+    format!("{:.2} GB", (bytes as f64) / 1_000_000_000.0)
 }
 
 fn run_cli(args: &[String]) {
     let cmd = args.first().map(String::as_str).unwrap_or("help");
     match cmd {
         "status" => {
-            println!("Cleora v0.4.0 — Offline Storage Advisor");
+            println!("Cleora v0.5.0 — Offline Storage Advisor");
             for v in cleora_platform::VolumeProvider::list_volumes() {
-                let used = v.capacity_bytes.saturating_sub(v.available_bytes);
+                let used = if v.used_bytes > 0 {
+                    v.used_bytes
+                } else {
+                    v.capacity_bytes.saturating_sub(v.available_bytes)
+                };
                 println!(
                     "  {} ({}) — {} used / {} free of {}",
                     v.display_name,
@@ -110,7 +114,7 @@ fn run_cli(args: &[String]) {
             }
         }
         _ => {
-            println!("Cleora v0.4.0 CLI");
+            println!("Cleora v0.5.0 CLI");
             println!("Usage: cleora --cli <command> [path]");
             println!("Commands:");
             println!("  status                Show mounted drives and free space");

@@ -39,18 +39,19 @@ import type {
   ToolExecutionResult,
   TraySummary,
   UpdateCheckResult,
+  VerifiedUpdateArtifact,
   VolumeInfo,
   WorktreeScanReport,
 } from './types';
 
 // Detect if running inside Tauri
-const isTauri = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
+export const isTauri = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
 
 export async function apiGetSystemOverview(): Promise<SystemOverview> {
   if (!isTauri) {
     return {
       app_name: 'Cleora',
-      app_version: '0.4.0',
+      app_version: '0.5.0',
       os_name: 'linux',
       detected_os_label: 'Linux',
       detected_package_managers: ['Pacman', 'Flatpak'],
@@ -1143,21 +1144,81 @@ export async function apiSetAutostartEnabled(enabled: boolean): Promise<boolean>
 export async function apiCheckForUpdates(): Promise<UpdateCheckResult> {
   if (!isTauri) {
     return {
-      current_version: '0.4.0',
-      latest_version: '0.4.0',
+      current_version: '0.5.0',
+      latest_version: '0.5.0',
       update_available: false,
       release_url: 'https://github.com/B-max12/Cleora/releases/latest',
-      release_notes: 'You are running the latest Cleora v0.4.0 release.',
+      release_notes: 'You are running the latest Cleora v0.5.0 release.',
       published_at: new Date().toISOString(),
+      source_channel: 'aurlabs_website',
+      platform_key: 'linux-x86_64',
     };
   }
   return await invoke<UpdateCheckResult>('check_for_updates');
 }
 
+export async function apiDownloadVerifiedUpdate(params: {
+  version: string;
+  assetName: string;
+  assetUrl: string;
+  expectedSha256?: string;
+  expectedSizeBytes?: number;
+}): Promise<VerifiedUpdateArtifact> {
+  if (!isTauri) {
+    throw new Error('Verified installer downloads are available in the Cleora desktop app.');
+  }
+  return await invoke<VerifiedUpdateArtifact>('download_verified_update', {
+    version: params.version,
+    assetName: params.assetName,
+    assetUrl: params.assetUrl,
+    expectedSha256: params.expectedSha256 ?? null,
+    expectedSizeBytes: params.expectedSizeBytes ?? null,
+  });
+}
+
+export async function apiCancelUpdateDownload(): Promise<boolean> {
+  if (!isTauri) return true;
+  return await invoke<boolean>('cancel_update_download');
+}
+
+export async function apiVerifyCachedUpdateFile(
+  filePath: string,
+  expectedSha256?: string
+): Promise<boolean> {
+  if (!isTauri) return false;
+  return await invoke<boolean>('verify_cached_update_file', {
+    filePath,
+    expectedSha256: expectedSha256 ?? null,
+  });
+}
+
+export async function apiLaunchVerifiedUpdateInstaller(
+  filePath: string,
+  expectedSha256?: string
+): Promise<string> {
+  if (!isTauri) {
+    throw new Error('Installer handoff is available in the Cleora desktop app.');
+  }
+  return await invoke<string>('launch_verified_update_installer', {
+    filePath,
+    expectedSha256: expectedSha256 ?? null,
+  });
+}
+
+export async function apiOpenExternalUrl(url: string): Promise<void> {
+  if (!isTauri) {
+    if (typeof window !== 'undefined') {
+      window.open(url, '_blank', 'noopener,noreferrer');
+    }
+    return;
+  }
+  return await invoke<void>('open_external_url', { url });
+}
+
 export async function apiGetTraySummary(): Promise<TraySummary> {
   if (!isTauri) {
     return {
-      app_version: '0.4.0',
+      app_version: '0.5.0',
       mount_point: '/',
       display_name: 'System Root (/)',
       capacity_bytes: 256_000_000_000,

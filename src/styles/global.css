@@ -23,6 +23,328 @@
   }
 }
 
+/* =========================================================================
+   Atmospheric Ambient Backdrop + Glassmorphism System
+   Built strictly on Cleora's Light (#006D77 / #83C5BE / #FFDDD2)
+   and Dark (#ADB5BD / #495057 / #343A40) palettes.
+   ========================================================================= */
+.app-glass-canvas {
+  background:
+    radial-gradient(ellipse 58% 48% at 10% 4%, rgba(131, 197, 190, 0.42), transparent 68%),
+    radial-gradient(ellipse 52% 46% at 92% 94%, rgba(255, 221, 210, 0.58), transparent 68%),
+    radial-gradient(ellipse 42% 38% at 86% 10%, rgba(0, 109, 119, 0.14), transparent 64%),
+    var(--bg);
+}
+
+[data-theme="dark"] .app-glass-canvas {
+  background:
+    radial-gradient(ellipse 56% 48% at 8% 4%, rgba(173, 181, 189, 0.16), transparent 68%),
+    radial-gradient(ellipse 52% 46% at 92% 94%, rgba(73, 80, 87, 0.62), transparent 68%),
+    radial-gradient(ellipse 40% 34% at 85% 8%, rgba(52, 78, 65, 0.18), transparent 64%),
+    #2b3035;
+}
+
+/* Frosted Glass Bars (Sidebar, TopBar, SelectionBar, ActivityBar) */
+.glass-bar {
+  background: rgba(255, 255, 255, 0.64);
+  backdrop-filter: blur(22px) saturate(145%);
+  -webkit-backdrop-filter: blur(22px) saturate(145%);
+  border-color: rgba(131, 197, 190, 0.62);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.85),
+    0 8px 30px rgba(0, 109, 119, 0.08);
+}
+
+[data-theme="dark"] .glass-bar {
+  background: rgba(73, 80, 87, 0.56);
+  backdrop-filter: blur(22px) saturate(135%);
+  -webkit-backdrop-filter: blur(22px) saturate(135%);
+  border-color: rgba(173, 181, 189, 0.24);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.14),
+    0 10px 32px rgba(0, 0, 0, 0.32);
+}
+
+/* Frosted Glass Surface Pill / Switcher Track */
+.glass-track {
+  background: rgba(255, 221, 210, 0.55);
+  backdrop-filter: blur(14px) saturate(130%);
+  -webkit-backdrop-filter: blur(14px) saturate(130%);
+  border: 1px solid rgba(131, 197, 190, 0.6);
+  box-shadow: inset 0 1px 2px rgba(0, 109, 119, 0.08);
+}
+
+[data-theme="dark"] .glass-track {
+  background: rgba(52, 58, 64, 0.62);
+  backdrop-filter: blur(14px) saturate(130%);
+  -webkit-backdrop-filter: blur(14px) saturate(130%);
+  border: 1px solid rgba(173, 181, 189, 0.22);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.28);
+}
+
+/* Frosted Glass Secondary / Neutral Button */
+.glass-btn {
+  background: rgba(255, 255, 255, 0.58);
+  backdrop-filter: blur(14px) saturate(140%);
+  -webkit-backdrop-filter: blur(14px) saturate(140%);
+  border: 1px solid rgba(131, 197, 190, 0.72);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.88),
+    0 4px 14px rgba(0, 109, 119, 0.08);
+  transition: all 0.18s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.glass-btn:hover {
+  background: rgba(255, 221, 210, 0.72);
+  border-color: rgba(0, 109, 119, 0.55);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.92),
+    0 6px 18px rgba(0, 109, 119, 0.14);
+  transform: translateY(-0.5px);
+}
+
+[data-theme="dark"] .glass-btn {
+  background: rgba(73, 80, 87, 0.52);
+  border: 1px solid rgba(173, 181, 189, 0.28);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.14),
+    0 4px 14px rgba(0, 0, 0, 0.24);
+}
+
+[data-theme="dark"] .glass-btn:hover {
+  background: rgba(173, 181, 189, 0.22);
+  border-color: rgba(173, 181, 189, 0.55);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.22),
+    0 6px 18px rgba(0, 0, 0, 0.34);
+}
+
+/* Frosted Glass Primary Button & Active Nav Item */
+.glass-btn-primary {
+  background: linear-gradient(135deg, rgba(0, 109, 119, 0.9), rgba(0, 86, 94, 0.84));
+  color: #ffffff;
+  backdrop-filter: blur(14px) saturate(140%);
+  -webkit-backdrop-filter: blur(14px) saturate(140%);
+  border: 1px solid rgba(131, 197, 190, 0.65);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.36),
+    0 6px 20px rgba(0, 109, 119, 0.28);
+  transition: all 0.18s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.glass-btn-primary:hover {
+  background: linear-gradient(135deg, rgba(0, 122, 134, 0.96), rgba(0, 96, 105, 0.9));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.44),
+    0 8px 24px rgba(0, 109, 119, 0.36);
+  transform: translateY(-0.5px);
+}
+
+[data-theme="dark"] .glass-btn-primary {
+  background: linear-gradient(135deg, rgba(173, 181, 189, 0.88), rgba(145, 154, 163, 0.82));
+  color: #212529;
+  border: 1px solid rgba(248, 249, 250, 0.45);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.62),
+    0 6px 20px rgba(0, 0, 0, 0.34);
+}
+
+[data-theme="dark"] .glass-btn-primary:hover {
+  background: linear-gradient(135deg, rgba(206, 212, 218, 0.95), rgba(173, 181, 189, 0.88));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.72),
+    0 8px 24px rgba(0, 0, 0, 0.42);
+}
+
+/* Global Glassmorphic Polish on Existing Page Buttons & Surface Cards */
+button.bg-accent {
+  background-image: linear-gradient(135deg, rgba(255, 255, 255, 0.18), rgba(255, 255, 255, 0));
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid rgba(255, 255, 255, 0.26);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.34),
+    0 6px 18px rgba(0, 0, 0, 0.16);
+  transition: transform 0.16s ease, box-shadow 0.16s ease, filter 0.16s ease;
+}
+
+button.bg-accent:hover:not(:disabled) {
+  filter: brightness(1.06);
+  transform: translateY(-0.5px);
+}
+
+button.bg-surface,
+button.bg-surface-raised {
+  backdrop-filter: blur(12px) saturate(130%);
+  -webkit-backdrop-filter: blur(12px) saturate(130%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2);
+  transition: transform 0.15s ease, border-color 0.15s ease, background-color 0.15s ease;
+}
+
+[data-theme="dark"] .bg-surface {
+  background-color: rgba(73, 80, 87, 0.68);
+  backdrop-filter: blur(16px) saturate(125%);
+  -webkit-backdrop-filter: blur(16px) saturate(125%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+:root:not([data-theme="dark"]) .bg-surface {
+  background-color: rgba(255, 255, 255, 0.74);
+  backdrop-filter: blur(16px) saturate(135%);
+  -webkit-backdrop-filter: blur(16px) saturate(135%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.85);
+}
+
+/* Ensure crisp readability for exact status colors across both Light & Dark themes */
+[data-theme="dark"] [class*="bg-success/"] {
+  background-color: rgba(52, 78, 65, 0.88) !important;
+  backdrop-filter: blur(12px);
+  color: #ffffff !important;
+  border-color: rgba(255, 255, 255, 0.22) !important;
+}
+[data-theme="dark"] [class*="bg-success/"] .text-success {
+  color: #ffffff !important;
+}
+[data-theme="dark"] .text-success {
+  color: #a3c9b5;
+}
+
+[data-theme="dark"] [class*="bg-danger/"] {
+  background-color: rgba(157, 2, 8, 0.88) !important;
+  backdrop-filter: blur(12px);
+  color: #ffffff !important;
+  border-color: rgba(255, 255, 255, 0.24) !important;
+}
+[data-theme="dark"] [class*="bg-danger/"] .text-danger {
+  color: #ffffff !important;
+}
+[data-theme="dark"] .text-danger {
+  color: #ff757c;
+}
+
+:root:not([data-theme="dark"]) [class*="bg-warning/"].text-warning,
+:root:not([data-theme="dark"]) [class*="bg-warning/"] .text-warning {
+  color: #6b4c00;
+}
+:root:not([data-theme="dark"]) .text-warning {
+  color: #946800;
+}
+
+/* =========================================================================
+   Home Bento Cards & Stepped Disk Layer Stack
+   Built strictly on Cleora's exact brand & risk palette:
+   Primary #006D77 | Secondary #83C5BE | Third #FFDDD2
+   Dark: Primary #ADB5BD | Secondary #495057 | Third #343A40
+   Status: Safe #344E41 | Moderate #FFBA08 | High Risk #9D0208
+   ========================================================================= */
+.bento-card {
+  position: relative;
+  overflow: hidden;
+  border-radius: 24px;
+  backdrop-filter: blur(18px) saturate(140%);
+  -webkit-backdrop-filter: blur(18px) saturate(140%);
+  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 0.22s cubic-bezier(0.22, 1, 0.36, 1),
+    filter 0.22s ease;
+}
+
+.bento-card::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    145deg,
+    rgba(255, 255, 255, 0.24) 0%,
+    rgba(255, 255, 255, 0.04) 44%,
+    rgba(0, 0, 0, 0.08) 100%
+  );
+  pointer-events: none;
+}
+
+.bento-card:hover {
+  transform: translateY(-2px);
+}
+
+/* Slot 1 — Main Disk (Healthy/Normal: Primary #006D77, Critical >=85%: High Risk #9D0208) */
+.bento-slot-primary {
+  background: linear-gradient(155deg, rgba(0, 109, 119, 0.94) 0%, rgba(0, 77, 84, 0.92) 100%);
+  border: 1px solid rgba(131, 197, 190, 0.55);
+  color: #ffffff;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.32),
+    0 14px 34px rgba(0, 109, 119, 0.24);
+}
+
+.bento-slot-danger {
+  background: linear-gradient(155deg, rgba(157, 2, 8, 0.95) 0%, rgba(116, 2, 7, 0.93) 100%);
+  border: 1px solid rgba(255, 190, 190, 0.35);
+  color: #ffffff;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.28),
+    0 14px 34px rgba(157, 2, 8, 0.28);
+}
+
+/* Slot 2 — Second Disk / #1 Folder (Safe Forest #344E41) */
+.bento-slot-safe {
+  background: linear-gradient(145deg, rgba(52, 78, 65, 0.94) 0%, rgba(36, 56, 46, 0.92) 100%);
+  border: 1px solid rgba(131, 197, 190, 0.42);
+  color: #ffffff;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.26),
+    0 12px 28px rgba(52, 78, 65, 0.24);
+}
+
+/* Slot 3 — Third Disk / #2 Folder (Moderate Amber #FFBA08) */
+.bento-slot-amber {
+  background: linear-gradient(145deg, rgba(255, 186, 8, 0.95) 0%, rgba(235, 165, 0, 0.92) 100%);
+  border: 1px solid rgba(255, 240, 185, 0.65);
+  color: #1c1604;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.55),
+    0 12px 28px rgba(255, 186, 8, 0.22);
+}
+
+/* Slot 4 — Fourth Disk / #3 Folder (Light: Third #FFDDD2, Dark: Secondary #495057 + Primary #ADB5BD) */
+.bento-slot-soft {
+  background: linear-gradient(145deg, rgba(255, 221, 210, 0.95) 0%, rgba(246, 199, 184, 0.92) 100%);
+  border: 1px solid rgba(131, 197, 190, 0.72);
+  color: #102a2d;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.75),
+    0 12px 26px rgba(0, 109, 119, 0.12);
+}
+
+[data-theme="dark"] .bento-slot-soft {
+  background: linear-gradient(145deg, rgba(173, 181, 189, 0.26) 0%, rgba(73, 80, 87, 0.88) 100%);
+  border: 1px solid rgba(173, 181, 189, 0.42);
+  color: #f8f9fa;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.22),
+    0 12px 28px rgba(0, 0, 0, 0.34);
+}
+
+.bento-layer-pill {
+  position: relative;
+  overflow: hidden;
+  border-radius: 20px;
+  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 0.2s ease,
+    filter 0.2s ease;
+}
+
+.bento-layer-pill::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    135deg,
+    rgba(255, 255, 255, 0.24) 0%,
+    rgba(255, 255, 255, 0.02) 55%,
+    rgba(0, 0, 0, 0.06) 100%
+  );
+  pointer-events: none;
+}
+
 /* Custom scrollbars */
 ::-webkit-scrollbar {
   width: 6px;
@@ -38,4 +360,3 @@
 ::-webkit-scrollbar-thumb:hover {
   background: var(--text-muted);
 }
-

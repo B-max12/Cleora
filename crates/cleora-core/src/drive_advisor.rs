@@ -229,8 +229,15 @@ impl SmartDriveAdvisor {
         is_system_drive: bool,
         policy: &ReservePolicy,
     ) -> DriveSuitability {
-        let used_bytes = vol.capacity_bytes.saturating_sub(vol.available_bytes);
-        let free_percent = if vol.capacity_bytes > 0 {
+        let used_bytes = if vol.used_bytes > 0 {
+            vol.used_bytes
+        } else {
+            vol.capacity_bytes.saturating_sub(vol.available_bytes)
+        };
+        let usable_total = used_bytes.saturating_add(vol.available_bytes);
+        let free_percent = if usable_total > 0 {
+            ((vol.available_bytes as f64 / usable_total as f64) * 100.0).round() as u8
+        } else if vol.capacity_bytes > 0 {
             ((vol.available_bytes as f64 / vol.capacity_bytes as f64) * 100.0).round() as u8
         } else {
             0
@@ -436,26 +443,42 @@ impl SmartDriveAdvisor {
                 .unwrap_or(false);
 
             let path_str = folder_path.to_string_lossy().to_string();
+            let resolved_target = if is_symlink && exists {
+                fs::canonicalize(&folder_path).ok()
+            } else {
+                None
+            };
+            let mount_probe_str = resolved_target
+                .as_ref()
+                .map(|p| p.to_string_lossy().to_string())
+                .unwrap_or_else(|| path_str.clone());
             let enclosing_mount = volumes
                 .iter()
-                .filter(|v| path_str.starts_with(&v.mount_point))
+                .filter(|v| mount_probe_str.starts_with(&v.mount_point))
                 .max_by_key(|v| v.mount_point.len())
                 .map(|v| v.mount_point.clone())
                 .unwrap_or_else(|| system_mount.to_string());
 
             let is_on_system_drive = enclosing_mount == system_mount;
 
-            let (size_bytes, file_count, largest_file_name, largest_file_bytes) =
-                if exists && !is_symlink {
-                    Self::inspect_folder_summary(&folder_path, 40_000)
-                } else {
-                    (0, 0, None, 0)
-                };
+            let (size_bytes, file_count, largest_file_name, largest_file_bytes) = if exists {
+                let target_to_walk = resolved_target.as_deref().unwrap_or(&folder_path);
+                Self::inspect_folder_summary(target_to_walk, 40_000)
+            } else {
+                (0, 0, None, 0)
+            };
 
             let (classification, classification_reason) = if ProtectedPathEngine::is_protected(&folder_path) {
                 (
                     StorageClassification::Protected,
                     "Protected system or credential path.".to_string(),
+                )
+            } else if is_symlink && !is_on_system_drive {
+                (
+                    StorageClassification::KeepInCurrentLocation,
+                    format!(
+                        "Already linked and offloaded to {enclosing_mount} ({mount_probe_str}). Not consuming space on your system drive."
+                    ),
                 )
             } else if usage_profile == "media" || usage_profile == "downloads" {
                 (
@@ -532,7 +555,7 @@ impl SmartDriveAdvisor {
     }
 
     fn fmt_gb(bytes: u64) -> String {
-        format!("{:.1} GB", (bytes as f64) / 1_073_741_824.0)
+        format!("{:.1} GB", (bytes as f64) / 1_000_000_000.0)
     }
 }
 
@@ -553,6 +576,7 @@ mod tests {
             mount_point: mount.to_string(),
             fs_type: "ext4".to_string(),
             capacity_bytes: cap_gb * 1_073_741_824,
+            used_bytes: cap_gb.saturating_sub(avail_gb) * 1_073_741_824,
             available_bytes: avail_gb * 1_073_741_824,
             is_removable: removable,
             is_network: false,

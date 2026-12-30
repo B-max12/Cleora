@@ -6,6 +6,7 @@ export interface VolumeInfo {
   mount_point: string;
   fs_type: string;
   capacity_bytes: number;
+  used_bytes?: number;
   available_bytes: number;
   is_removable: boolean;
   is_network: boolean;
@@ -693,6 +694,27 @@ export interface UpdateCheckResult {
   published_at?: string;
   recommended_asset_name?: string;
   recommended_asset_url?: string;
+  recommended_asset_sha256?: string;
+  recommended_asset_size_bytes?: number;
+  source_channel?: string;
+  platform_key?: string;
+}
+
+export interface UpdateDownloadProgress {
+  version: string;
+  asset_name: string;
+  downloaded_bytes: number;
+  total_bytes?: number;
+  percent?: number;
+}
+
+export interface VerifiedUpdateArtifact {
+  version: string;
+  file_path: string;
+  asset_name: string;
+  size_bytes: number;
+  sha256_hex: string;
+  checksum_verified: boolean;
 }
 
 export interface TraySummary {

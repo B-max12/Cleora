@@ -639,8 +639,8 @@ export const DeveloperPage: React.FC = () => {
                           <span
                             className={`inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded ${
                               wt.pr_state === 'MERGED'
-                                ? 'bg-violet-500/20 text-violet-300'
-                                : 'bg-cyan-500/15 text-cyan-300'
+                                ? 'bg-success/15 text-success'
+                                : 'bg-accent/15 text-accent'
                             }`}
                           >
                             <GitPullRequest className="w-3 h-3" />

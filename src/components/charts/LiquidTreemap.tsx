@@ -16,6 +16,7 @@ import {
   Snowflake,
   Radio,
   ShieldCheck,
+  Palette,
 } from 'lucide-react';
 
 export type MapCategory =
@@ -26,6 +27,8 @@ export type MapCategory =
   | 'vm_disk'
   | 'protected'
   | 'general';
+
+export type MapColorMode = 'folder' | 'category' | 'age';
 
 export interface MapFilterConfig {
   mode: 'all' | 'matches';
@@ -50,12 +53,30 @@ export interface LiquidTreeNode {
   children: Map<string, LiquidTreeNode>;
 }
 
+export interface TilePalette {
+  top: string;
+  mid: string;
+  bottom: string;
+  glow: string;
+  text: string;
+  label: string;
+}
+
 interface LayoutRect {
   x: number;
   y: number;
   w: number;
   h: number;
   node: LiquidTreeNode;
+  rankIndex: number;
+  subRects?: Array<{
+    x: number;
+    y: number;
+    w: number;
+    h: number;
+    node: LiquidTreeNode;
+    subIndex: number;
+  }>;
 }
 
 interface LiquidTreemapProps {
@@ -153,7 +174,10 @@ export function classifyEntryCategory(
     lower.endsWith('.rar') ||
     lower.endsWith('.sql') ||
     lower.endsWith('.dump') ||
-    lower.endsWith('.log')
+    lower.endsWith('.log') ||
+    lower.endsWith('.deb') ||
+    lower.endsWith('.rpm') ||
+    lower.endsWith('.appimage')
   ) {
     return 'archive';
   }
@@ -183,60 +207,253 @@ export function entryMatchesFilter(
   return true;
 }
 
-const CATEGORY_GRADIENTS: Record<
-  MapCategory,
-  { top: string; mid: string; bottom: string; glow: string; label: string }
-> = {
+/**
+ * 12 curated, rich liquid-glass folder jewel hues anchored in Cleora's brand & status
+ * spectrum so every neighboring folder and nested subfolder is unmistakably distinct.
+ */
+export const FOLDER_JEWEL_PALETTES: TilePalette[] = [
+  {
+    top: '#1298A6',
+    mid: '#006D77',
+    bottom: '#004850',
+    glow: 'rgba(0, 109, 119, 0.78)',
+    text: '#FFFFFF',
+    label: 'Deep Teal',
+  },
+  {
+    top: '#4E7C66',
+    mid: '#344E41',
+    bottom: '#1F3128',
+    glow: 'rgba(52, 78, 65, 0.78)',
+    text: '#FFFFFF',
+    label: 'Forest Safe',
+  },
+  {
+    top: '#FFD452',
+    mid: '#FFBA08',
+    bottom: '#C98A00',
+    glow: 'rgba(255, 186, 8, 0.78)',
+    text: '#1D1500',
+    label: 'Amber Gold',
+  },
+  {
+    top: '#E38466',
+    mid: '#C45B3E',
+    bottom: '#8C3822',
+    glow: 'rgba(227, 132, 102, 0.75)',
+    text: '#FFFFFF',
+    label: 'Terracotta Coral',
+  },
+  {
+    top: '#3B90C4',
+    mid: '#216491',
+    bottom: '#144161',
+    glow: 'rgba(59, 144, 196, 0.75)',
+    text: '#FFFFFF',
+    label: 'Ocean Cobalt',
+  },
+  {
+    top: '#9568C9',
+    mid: '#6E42A3',
+    bottom: '#492773',
+    glow: 'rgba(149, 104, 201, 0.75)',
+    text: '#FFFFFF',
+    label: 'Royal Amethyst',
+  },
+  {
+    top: '#9ED8D1',
+    mid: '#6DB8B0',
+    bottom: '#3F867E',
+    glow: 'rgba(131, 197, 190, 0.78)',
+    text: '#0D2729',
+    label: 'Seafoam Glass',
+  },
+  {
+    top: '#7EA04E',
+    mid: '#5B7834',
+    bottom: '#3A4F1E',
+    glow: 'rgba(126, 160, 78, 0.72)',
+    text: '#FFFFFF',
+    label: 'Moss Olive',
+  },
+  {
+    top: '#DC8952',
+    mid: '#B5622F',
+    bottom: '#7E3E18',
+    glow: 'rgba(220, 137, 82, 0.74)',
+    text: '#FFFFFF',
+    label: 'Burnished Copper',
+  },
+  {
+    top: '#6476C9',
+    mid: '#4353A3',
+    bottom: '#2B3770',
+    glow: 'rgba(100, 118, 201, 0.74)',
+    text: '#FFFFFF',
+    label: 'Indigo Slate',
+  },
+  {
+    top: '#CE6584',
+    mid: '#A23E5C',
+    bottom: '#6E233A',
+    glow: 'rgba(206, 101, 132, 0.74)',
+    text: '#FFFFFF',
+    label: 'Berry Rose',
+  },
+  {
+    top: '#53A68A',
+    mid: '#347D66',
+    bottom: '#1F5242',
+    glow: 'rgba(83, 166, 138, 0.74)',
+    text: '#FFFFFF',
+    label: 'Alpine Jade',
+  },
+];
+
+export const CATEGORY_GRADIENTS: Record<MapCategory, TilePalette> = {
   cache: {
-    top: '#8b5cf6',
-    mid: '#6d28d9',
-    bottom: '#3b0764',
-    glow: 'rgba(167, 139, 250, 0.72)',
+    top: '#FFD04D',
+    mid: '#FFBA08',
+    bottom: '#B37E00',
+    glow: 'rgba(255, 186, 8, 0.75)',
+    text: '#1F1700',
     label: 'Dev & App Caches',
   },
   ai_model: {
-    top: '#22d3ee',
-    mid: '#0891b2',
-    bottom: '#164e63',
-    glow: 'rgba(56, 189, 248, 0.75)',
+    top: '#1298A6',
+    mid: '#006D77',
+    bottom: '#00484F',
+    glow: 'rgba(0, 109, 119, 0.78)',
+    text: '#FFFFFF',
     label: 'AI / LLM Weights',
   },
   vm_disk: {
-    top: '#fb7185',
-    mid: '#e11d48',
-    bottom: '#4c0519',
-    glow: 'rgba(251, 113, 133, 0.75)',
+    top: '#C91D24',
+    mid: '#9D0208',
+    bottom: '#5C0004',
+    glow: 'rgba(157, 2, 8, 0.80)',
+    text: '#FFFFFF',
     label: 'VMs & Disk Images',
   },
   archive: {
-    top: '#fbbf24',
-    mid: '#d97706',
-    bottom: '#451a03',
-    glow: 'rgba(251, 191, 36, 0.72)',
-    label: 'Archives & Dumps',
+    top: '#4E7C66',
+    mid: '#344E41',
+    bottom: '#1F3128',
+    glow: 'rgba(52, 78, 65, 0.78)',
+    text: '#FFFFFF',
+    label: 'Archives & Packages',
   },
   media: {
-    top: '#34d399',
-    mid: '#059669',
-    bottom: '#064e3b',
-    glow: 'rgba(52, 211, 153, 0.72)',
+    top: '#9DD6D0',
+    mid: '#76BCB4',
+    bottom: '#498F87',
+    glow: 'rgba(131, 197, 190, 0.76)',
+    text: '#102A2D',
     label: 'Media & Assets',
   },
   protected: {
-    top: '#f87171',
-    mid: '#b91c1c',
-    bottom: '#450a0a',
-    glow: 'rgba(248, 113, 113, 0.75)',
+    top: '#C4161D',
+    mid: '#9D0208',
+    bottom: '#5C0004',
+    glow: 'rgba(157, 2, 8, 0.80)',
+    text: '#FFFFFF',
     label: 'Protected System',
   },
   general: {
-    top: '#475569',
-    mid: '#334155',
-    bottom: '#0f172a',
-    glow: 'rgba(148, 163, 184, 0.65)',
-    label: 'Folders & Files',
+    top: '#3B90C4',
+    mid: '#216491',
+    bottom: '#144161',
+    glow: 'rgba(59, 144, 196, 0.72)',
+    text: '#FFFFFF',
+    label: 'App & User Folders',
   },
 };
+
+export const AGE_GRADIENTS = {
+  fresh: {
+    top: '#1298A6',
+    mid: '#006D77',
+    bottom: '#004850',
+    glow: 'rgba(0, 109, 119, 0.75)',
+    text: '#FFFFFF',
+    label: 'Active (<30d)',
+  },
+  warm: {
+    top: '#4E7C66',
+    mid: '#344E41',
+    bottom: '#1F3128',
+    glow: 'rgba(52, 78, 65, 0.75)',
+    text: '#FFFFFF',
+    label: 'Recent (30–90d)',
+  },
+  stale: {
+    top: '#FFD452',
+    mid: '#FFBA08',
+    bottom: '#C98A00',
+    glow: 'rgba(255, 186, 8, 0.78)',
+    text: '#1D1500',
+    label: 'Stale (90–180d)',
+  },
+  dormant: {
+    top: '#C91D24',
+    mid: '#9D0208',
+    bottom: '#5C0004',
+    glow: 'rgba(157, 2, 8, 0.80)',
+    text: '#FFFFFF',
+    label: 'Dormant (180d+)',
+  },
+} as const;
+
+export function hashNameIndex(name: string): number {
+  let h = 2166136261;
+  for (let i = 0; i < name.length; i++) {
+    h ^= name.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return Math.abs(h);
+}
+
+export function resolveTilePalette(
+  node: LiquidTreeNode,
+  colorMode: MapColorMode,
+  rankIndex: number
+): TilePalette {
+  if (node.is_protected) return CATEGORY_GRADIENTS.protected;
+
+  if (colorMode === 'age') {
+    if (node.age_days >= 180) return AGE_GRADIENTS.dormant;
+    if (node.age_days >= 90) return AGE_GRADIENTS.stale;
+    if (node.age_days >= 30) return AGE_GRADIENTS.warm;
+    return AGE_GRADIENTS.fresh;
+  }
+
+  if (colorMode === 'category') {
+    if (node.category !== 'general') {
+      return CATEGORY_GRADIENTS[node.category];
+    }
+    // Even general folders get distinct harmonious shades rather than one flat grey
+    const idx = (rankIndex + hashNameIndex(node.name)) % FOLDER_JEWEL_PALETTES.length;
+    return FOLDER_JEWEL_PALETTES[idx];
+  }
+
+  // Default: 'folder' mode — guaranteed distinct jewel hue per visible folder/item
+  if (node.category === 'vm_disk') return CATEGORY_GRADIENTS.vm_disk;
+  return FOLDER_JEWEL_PALETTES[rankIndex % FOLDER_JEWEL_PALETTES.length];
+}
+
+export function resolveSubTilePalette(
+  child: LiquidTreeNode,
+  parentRankIndex: number,
+  subIndex: number,
+  colorMode: MapColorMode
+): TilePalette {
+  if (child.is_protected) return CATEGORY_GRADIENTS.protected;
+  if (colorMode === 'age') return resolveTilePalette(child, 'age', subIndex);
+  if (child.category !== 'general') return CATEGORY_GRADIENTS[child.category];
+  // Offset by +3 from parent rank so nested tiles pop distinctly against their parent folder
+  const idx = (parentRankIndex + 3 + subIndex) % FOLDER_JEWEL_PALETTES.length;
+  return FOLDER_JEWEL_PALETTES[idx];
+}
 
 function worstAspectRatio(
   row: LiquidTreeNode[],
@@ -280,6 +497,7 @@ export function squarifyNodes(
   let remH = h;
   let remNodes = sorted;
   let remTotal = sorted.reduce((acc, n) => acc + Math.max(1, n.size_bytes), 0);
+  let rankCounter = 0;
 
   while (remNodes.length > 0 && remW > 0.5 && remH > 0.5) {
     const isHorizontal = remW >= remH;
@@ -310,6 +528,7 @@ export function squarifyNodes(
     let offset = 0;
     for (const node of row) {
       const len = Math.max(1, (Math.max(1, node.size_bytes) / rowSum) * side);
+      const rankIndex = rankCounter++;
       if (isHorizontal) {
         rects.push({
           x: curX,
@@ -317,6 +536,7 @@ export function squarifyNodes(
           w: Math.min(rowThickness, remW),
           h: Math.min(len, remH - offset),
           node,
+          rankIndex,
         });
       } else {
         rects.push({
@@ -325,6 +545,7 @@ export function squarifyNodes(
           w: Math.min(len, remW - offset),
           h: Math.min(rowThickness, remH),
           node,
+          rankIndex,
         });
       }
       offset += len;
@@ -367,7 +588,6 @@ export function buildLiquidTree(
 
   if (entries.length === 0) return root;
 
-  // Determine common root prefix from shortest path so breadcrumbs start cleanly at scanned root
   const normalizedPaths = entries.map((e) => e.path.replace(/\\/g, '/').replace(/\/+$/, ''));
   let shortest = normalizedPaths[0] || '';
   for (const p of normalizedPaths) {
@@ -439,7 +659,6 @@ export function buildLiquidTree(
     }
   }
 
-  // Bottom-up rollup: preserve folded < 1 MB parent totals without double-counting
   function rollup(node: LiquidTreeNode): { size: number; anyMatch: boolean } {
     if (node.children.size === 0) {
       node.matchesFilter = entryMatchesFilter(node, filterConfig);
@@ -497,9 +716,15 @@ export const LiquidTreemap: React.FC<LiquidTreemapProps> = ({
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const [size, setSize] = useState({ width: 780, height: 470 });
+  const [size, setSize] = useState({ width: 780, height: 490 });
   const [breadcrumbs, setBreadcrumbs] = useState<string[]>([]);
-  const [hovered, setHovered] = useState<{ rect: LayoutRect; mx: number; my: number } | null>(null);
+  const [colorMode, setColorMode] = useState<MapColorMode>('folder');
+  const [hovered, setHovered] = useState<{
+    node: LiquidTreeNode;
+    parentNode?: LiquidTreeNode;
+    mx: number;
+    my: number;
+  } | null>(null);
   const [selectedNode, setSelectedNode] = useState<LiquidTreeNode | null>(null);
 
   useEffect(() => {
@@ -507,7 +732,7 @@ export const LiquidTreemap: React.FC<LiquidTreemapProps> = ({
     if (!el) return;
     const ro = new ResizeObserver(() => {
       const w = Math.max(320, el.clientWidth);
-      setSize({ width: w, height: 470 });
+      setSize({ width: w, height: 490 });
     });
     ro.observe(el);
     return () => ro.disconnect();
@@ -518,7 +743,6 @@ export const LiquidTreemap: React.FC<LiquidTreemapProps> = ({
     [entries, suggestions, filterConfig]
   );
 
-  // Reset breadcrumbs if root changed completely
   useEffect(() => {
     setBreadcrumbs([]);
     setSelectedNode(null);
@@ -534,12 +758,48 @@ export const LiquidTreemap: React.FC<LiquidTreemapProps> = ({
     return curr;
   }, [rootNode, breadcrumbs]);
 
+  // Precompute top-level rects + nested depth-2 sub-rects for both rendering and direct hit-testing
   const rects = useMemo(() => {
     let kids = Array.from(activeNode.children.values()).filter((c) => c.size_bytes > 0);
     if (filterConfig.mode === 'matches') {
       kids = kids.filter((c) => c.matchesFilter);
     }
-    return squarifyNodes(kids, 4, 4, size.width - 8, size.height - 8);
+    const baseRects = squarifyNodes(kids, 4, 4, size.width - 8, size.height - 8);
+    const pad = 3;
+    const headerH = 38;
+
+    return baseRects.map((rect) => {
+      const rx = rect.x + pad;
+      const ry = rect.y + pad;
+      const rw = Math.max(1, rect.w - pad * 2);
+      const rh = Math.max(1, rect.h - pad * 2);
+
+      if (rect.node.is_dir && rect.node.children.size > 0 && rw > 84 && rh > 68) {
+        const innerKids = Array.from(rect.node.children.values())
+          .filter((c) => c.size_bytes > 0)
+          .sort((a, b) => b.size_bytes - a.size_bytes)
+          .slice(0, 16);
+        const laidSub = squarifyNodes(
+          innerKids,
+          rx + 6,
+          ry + headerH,
+          rw - 12,
+          rh - headerH - 6
+        );
+        return {
+          ...rect,
+          subRects: laidSub.map((sr, idx) => ({
+            x: sr.x,
+            y: sr.y,
+            w: sr.w,
+            h: sr.h,
+            node: sr.node,
+            subIndex: idx,
+          })),
+        };
+      }
+      return rect;
+    });
   }, [activeNode, filterConfig.mode, size.width, size.height]);
 
   const hasActiveFilters =
@@ -548,7 +808,7 @@ export const LiquidTreemap: React.FC<LiquidTreemapProps> = ({
     filterConfig.categories.length > 0 ||
     filterConfig.searchQuery.trim().length > 0;
 
-  // Render glossy liquid-glass Canvas with subtle specular wave animation
+  // Render vivid multi-colored Liquid-Glass Canvas with colored nested subfolders & micro-labels
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
@@ -561,36 +821,44 @@ export const LiquidTreemap: React.FC<LiquidTreemapProps> = ({
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
     let rafId = 0;
+    const totalActiveBytes = Math.max(1, activeNode.size_bytes);
+
     const draw = (t: number) => {
       const phase = t * 0.00055;
+      const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
 
-      // Deep obsidian backdrop
       const bgGrad = ctx.createLinearGradient(0, 0, size.width, size.height);
-      bgGrad.addColorStop(0, '#070b14');
-      bgGrad.addColorStop(1, '#0c1324');
+      if (isDark) {
+        bgGrad.addColorStop(0, '#23282D');
+        bgGrad.addColorStop(1, '#2E343A');
+      } else {
+        bgGrad.addColorStop(0, '#E3F2F0');
+        bgGrad.addColorStop(1, '#D0E6E3');
+      }
       ctx.fillStyle = bgGrad;
       ctx.fillRect(0, 0, size.width, size.height);
 
       for (const rect of rects) {
-        const pad = 2.5;
+        const pad = 3;
         const rx = rect.x + pad;
         const ry = rect.y + pad;
         const rw = Math.max(1, rect.w - pad * 2);
         const rh = Math.max(1, rect.h - pad * 2);
         if (rw < 2 || rh < 2) continue;
 
-        const isHover = hovered?.rect.node.path === rect.node.path;
+        const isHoverParent = hovered?.node.path === rect.node.path;
         const isSel = selectedNode?.path === rect.node.path || focusedPath === rect.node.path;
         const isQueued = selectedPaths.has(rect.node.path);
         const isDimmed = hasActiveFilters && filterConfig.mode === 'all' && !rect.node.matchesFilter;
-        const palette = CATEGORY_GRADIENTS[rect.node.category] || CATEGORY_GRADIENTS.general;
+        const palette = resolveTilePalette(rect.node, colorMode, rect.rankIndex);
 
         ctx.save();
         ctx.globalAlpha = isDimmed ? 0.22 : 1;
 
-        drawRoundedRect(ctx, rx, ry, rw, rh, Math.min(10, Math.min(rw, rh) * 0.18));
+        const cornerR = Math.min(12, Math.min(rw, rh) * 0.16);
+        drawRoundedRect(ctx, rx, ry, rw, rh, cornerR);
 
-        // Base glossy liquid gradient
+        // Vivid multi-stop liquid-glass folder gradient
         const grad = ctx.createLinearGradient(rx, ry, rx + rw * 0.35, ry + rh);
         grad.addColorStop(0, palette.top);
         grad.addColorStop(0.55, palette.mid);
@@ -598,97 +866,171 @@ export const LiquidTreemap: React.FC<LiquidTreemapProps> = ({
         ctx.fillStyle = grad;
         ctx.fill();
 
-        // Clip interior for liquid glass refraction + nested sub-tiles
         ctx.clip();
 
         // Flowing translucent glass sheen wave
-        const waveY = ry + rh * (0.28 + 0.06 * Math.sin(phase + rx * 0.012));
+        const waveY = ry + rh * (0.24 + 0.05 * Math.sin(phase + rx * 0.012));
         ctx.beginPath();
         ctx.moveTo(rx, ry);
         ctx.lineTo(rx + rw, ry);
         ctx.lineTo(rx + rw, waveY);
         ctx.quadraticCurveTo(
           rx + rw * 0.5,
-          waveY + Math.min(26, rh * 0.16) * Math.cos(phase + ry * 0.015),
+          waveY + Math.min(24, rh * 0.14) * Math.cos(phase + ry * 0.015),
           rx,
-          waveY - Math.min(10, rh * 0.08)
+          waveY - Math.min(10, rh * 0.07)
         );
         ctx.closePath();
         const sheen = ctx.createLinearGradient(rx, ry, rx, waveY + 18);
-        sheen.addColorStop(0, isHover ? 'rgba(255,255,255,0.30)' : 'rgba(255,255,255,0.18)');
+        sheen.addColorStop(0, isHoverParent ? 'rgba(255,255,255,0.34)' : 'rgba(255,255,255,0.22)');
         sheen.addColorStop(1, 'rgba(255,255,255,0.01)');
         ctx.fillStyle = sheen;
         ctx.fill();
 
-        // Subtle nested preview tiles inside large folder blocks (depth-2 visual cue)
-        if (rect.node.is_dir && rect.node.children.size > 0 && rw > 96 && rh > 64) {
-          const innerKids = Array.from(rect.node.children.values())
-            .filter((c) => c.size_bytes > 0)
-            .slice(0, 12);
-          const subRects = squarifyNodes(innerKids, rx + 6, ry + 32, rw - 12, rh - 38);
-          for (const sr of subRects) {
-            if (sr.w < 6 || sr.h < 6) continue;
-            drawRoundedRect(ctx, sr.x + 1, sr.y + 1, sr.w - 2, sr.h - 2, 4);
-            ctx.fillStyle = 'rgba(7, 11, 20, 0.24)';
+        // Render colored nested depth-2 sub-tiles inside large folder blocks with readable labels!
+        if (rect.subRects && rect.subRects.length > 0) {
+          // Subtle recessed glass tray behind nested sub-tiles
+          drawRoundedRect(ctx, rx + 4, ry + 36, rw - 8, rh - 40, 8);
+          ctx.fillStyle = 'rgba(10, 16, 22, 0.22)';
+          ctx.fill();
+
+          for (const sr of rect.subRects) {
+            const sx = sr.x + 1.5;
+            const sy = sr.y + 1.5;
+            const sw = Math.max(1, sr.w - 3);
+            const sh = Math.max(1, sr.h - 3);
+            if (sw < 4 || sh < 4) continue;
+
+            const subPal = resolveSubTilePalette(sr.node, rect.rankIndex, sr.subIndex, colorMode);
+            const isSubHover = hovered?.node.path === sr.node.path;
+            const isSubSel = selectedNode?.path === sr.node.path || focusedPath === sr.node.path;
+            const isSubQueued = selectedPaths.has(sr.node.path);
+
+            ctx.save();
+            drawRoundedRect(ctx, sx, sy, sw, sh, Math.min(7, Math.min(sw, sh) * 0.18));
+            const sGrad = ctx.createLinearGradient(sx, sy, sx + sw * 0.4, sy + sh);
+            sGrad.addColorStop(0, subPal.top);
+            sGrad.addColorStop(0.6, subPal.mid);
+            sGrad.addColorStop(1, subPal.bottom);
+            ctx.fillStyle = sGrad;
             ctx.fill();
-            ctx.strokeStyle = 'rgba(255,255,255,0.12)';
-            ctx.lineWidth = 0.75;
+
+            // Subtle inner glass highlight on each sub-tile
+            ctx.clip();
+            const subSheen = ctx.createLinearGradient(sx, sy, sx, sy + sh * 0.45);
+            subSheen.addColorStop(
+              0,
+              isSubHover ? 'rgba(255,255,255,0.34)' : 'rgba(255,255,255,0.18)'
+            );
+            subSheen.addColorStop(1, 'rgba(255,255,255,0.0)');
+            ctx.fillStyle = subSheen;
+            ctx.fillRect(sx, sy, sw, sh * 0.45);
+
+            // Micro-label inside readable sub-tiles so users immediately see what's inside!
+            if (sw > 52 && sh > 22) {
+              ctx.fillStyle = subPal.text;
+              ctx.font = '600 10.5px Inter, system-ui, sans-serif';
+              const sPrefix = sr.node.is_dir ? '▸ ' : '';
+              const maxCh = Math.max(4, Math.floor((sw - 12) / 6.2));
+              const rawS = `${sPrefix}${sr.node.name}`;
+              const sLbl = rawS.length > maxCh ? `${rawS.slice(0, maxCh - 1)}…` : rawS;
+              ctx.fillText(sLbl, sx + 6, sy + 14);
+
+              if (sh > 34) {
+                ctx.globalAlpha = 0.88;
+                ctx.font = '500 9.5px "JetBrains Mono", ui-monospace, monospace';
+                ctx.fillText(formatBytes(sr.node.size_bytes), sx + 6, sy + 27);
+              }
+            }
+            ctx.restore();
+
+            drawRoundedRect(ctx, sx, sy, sw, sh, Math.min(7, Math.min(sw, sh) * 0.18));
+            if (isSubQueued) {
+              ctx.strokeStyle = '#FFBA08';
+              ctx.lineWidth = 2;
+            } else if (isSubSel || isSubHover) {
+              ctx.strokeStyle = '#FFFFFF';
+              ctx.lineWidth = 1.8;
+            } else {
+              ctx.strokeStyle = 'rgba(255,255,255,0.22)';
+              ctx.lineWidth = 0.8;
+            }
             ctx.stroke();
           }
         }
 
-        // Top specular rim line
+        // Top specular rim highlight
         ctx.beginPath();
-        ctx.moveTo(rx + 6, ry + 1);
-        ctx.lineTo(rx + rw - 6, ry + 1);
-        ctx.strokeStyle = 'rgba(255,255,255,0.34)';
-        ctx.lineWidth = 1;
+        ctx.moveTo(rx + 8, ry + 1);
+        ctx.lineTo(rx + rw - 8, ry + 1);
+        ctx.strokeStyle = 'rgba(255,255,255,0.42)';
+        ctx.lineWidth = 1.1;
         ctx.stroke();
 
-        // Crisp text label if space allows
-        if (rw > 56 && rh > 26) {
-          ctx.fillStyle = 'rgba(255,255,255,0.96)';
-          ctx.font = '600 11.5px Inter, system-ui, sans-serif';
+        // Crisp folder/file title + size + share % badge in header
+        if (rw > 56 && rh > 24) {
+          const sharePct = Math.max(1, Math.round((rect.node.size_bytes / totalActiveBytes) * 100));
+          ctx.fillStyle = palette.text;
+          ctx.font = '700 12px Inter, system-ui, sans-serif';
           const prefix = rect.node.is_protected ? '🔒 ' : rect.node.is_dir ? '▸ ' : '';
-          const maxChars = Math.max(4, Math.floor((rw - 16) / 6.7));
+          const reserveRight = rw > 150 ? 44 : 12;
+          const maxChars = Math.max(4, Math.floor((rw - 16 - reserveRight) / 7.0));
           const rawLabel = `${prefix}${rect.node.name}`;
           const label =
             rawLabel.length > maxChars ? `${rawLabel.slice(0, maxChars - 1)}…` : rawLabel;
-          ctx.fillText(label, rx + 8, ry + 18);
+          ctx.fillText(label, rx + 9, ry + 16);
 
-          if (rh > 42) {
-            ctx.fillStyle = 'rgba(255,255,255,0.78)';
-            ctx.font = '500 10.5px "JetBrains Mono", ui-monospace, monospace';
-            const sizeStr = formatBytes(rect.node.size_bytes);
-            ctx.fillText(sizeStr, rx + 8, ry + 33);
+          if (rw > 150 && rh > 34) {
+            // Subtle share % pill on top-right
+            const pillTxt = `${sharePct}%`;
+            ctx.font = '700 10px "JetBrains Mono", ui-monospace, monospace';
+            const pw = ctx.measureText(pillTxt).width + 10;
+            drawRoundedRect(ctx, rx + rw - pw - 8, ry + 6, pw, 16, 6);
+            ctx.fillStyle =
+              palette.text === '#FFFFFF' ? 'rgba(0,0,0,0.24)' : 'rgba(0,0,0,0.12)';
+            ctx.fill();
+            ctx.fillStyle = palette.text;
+            ctx.fillText(pillTxt, rx + rw - pw - 3, ry + 17);
+          }
+
+          if (rh > 36) {
+            ctx.globalAlpha = isDimmed ? 0.22 : 0.9;
+            ctx.fillStyle = palette.text;
+            ctx.font = '600 10.5px "JetBrains Mono", ui-monospace, monospace';
+            const sizeStr = `${formatBytes(rect.node.size_bytes)}${
+              rect.node.is_dir && rect.node.children.size > 0
+                ? ` · ${rect.node.children.size} items`
+                : ''
+            }`;
+            ctx.fillText(sizeStr, rx + 9, ry + 30);
           }
         }
 
         ctx.restore();
 
-        // Outer border + glow on hover / selected / queued for trash
-        drawRoundedRect(ctx, rx, ry, rw, rh, Math.min(10, Math.min(rw, rh) * 0.18));
+        // Outer border + hover/selection glow
+        drawRoundedRect(ctx, rx, ry, rw, rh, cornerR);
         if (isQueued) {
-          ctx.strokeStyle = '#f59e0b';
-          ctx.lineWidth = 2.5;
-        } else if (isSel || isHover) {
+          ctx.strokeStyle = '#FFBA08';
+          ctx.lineWidth = 2.6;
+        } else if (isSel || isHoverParent) {
           ctx.save();
           ctx.shadowColor = palette.glow;
-          ctx.shadowBlur = isSel ? 14 : 10;
-          ctx.strokeStyle = isSel ? '#ffffff' : 'rgba(255,255,255,0.88)';
-          ctx.lineWidth = isSel ? 2.2 : 1.6;
+          ctx.shadowBlur = isSel ? 16 : 11;
+          ctx.strokeStyle = isSel ? '#ffffff' : 'rgba(255,255,255,0.92)';
+          ctx.lineWidth = isSel ? 2.4 : 1.7;
           ctx.stroke();
           ctx.restore();
           continue;
         } else {
-          ctx.strokeStyle = 'rgba(255,255,255,0.12)';
+          ctx.strokeStyle = 'rgba(255,255,255,0.24)';
           ctx.lineWidth = 1;
         }
         ctx.stroke();
       }
 
       if (rects.length === 0) {
-        ctx.fillStyle = 'rgba(148,163,184,0.75)';
+        ctx.fillStyle = 'rgba(148,163,184,0.85)';
         ctx.font = '500 13px Inter, system-ui, sans-serif';
         ctx.textAlign = 'center';
         ctx.fillText(
@@ -703,19 +1045,43 @@ export const LiquidTreemap: React.FC<LiquidTreemapProps> = ({
 
     rafId = requestAnimationFrame(draw);
     return () => cancelAnimationFrame(rafId);
-  }, [rects, size, hovered, selectedNode, focusedPath, selectedPaths, hasActiveFilters, filterConfig.mode]);
+  }, [
+    rects,
+    activeNode.size_bytes,
+    size,
+    hovered,
+    selectedNode,
+    focusedPath,
+    selectedPaths,
+    hasActiveFilters,
+    filterConfig.mode,
+    colorMode,
+  ]);
 
   const hitTest = useCallback(
-    (clientX: number, clientY: number): { rect: LayoutRect; mx: number; my: number } | null => {
+    (
+      clientX: number,
+      clientY: number
+    ): { node: LiquidTreeNode; parentNode?: LiquidTreeNode; mx: number; my: number } | null => {
       const canvas = canvasRef.current;
       if (!canvas) return null;
       const bounds = canvas.getBoundingClientRect();
       const mx = clientX - bounds.left;
       const my = clientY - bounds.top;
+
       for (let i = rects.length - 1; i >= 0; i--) {
         const r = rects[i];
         if (mx >= r.x && mx <= r.x + r.w && my >= r.y && my <= r.y + r.h) {
-          return { rect: r, mx, my };
+          // Check inner nested sub-tiles first so users can hover/click nested items directly!
+          if (r.subRects) {
+            for (let j = r.subRects.length - 1; j >= 0; j--) {
+              const sr = r.subRects[j];
+              if (mx >= sr.x && mx <= sr.x + sr.w && my >= sr.y && my <= sr.y + sr.h) {
+                return { node: sr.node, parentNode: r.node, mx, my };
+              }
+            }
+          }
+          return { node: r.node, mx, my };
         }
       }
       return null;
@@ -726,7 +1092,7 @@ export const LiquidTreemap: React.FC<LiquidTreemapProps> = ({
   const handleMouseMove = (e: React.MouseEvent<HTMLCanvasElement>) => {
     const hit = hitTest(e.clientX, e.clientY);
     setHovered(hit);
-    onFocusPath?.(hit ? hit.rect.node.path : selectedNode?.path ?? null);
+    onFocusPath?.(hit ? hit.node.path : selectedNode?.path ?? null);
   };
 
   const handleClick = (e: React.MouseEvent<HTMLCanvasElement>) => {
@@ -735,28 +1101,45 @@ export const LiquidTreemap: React.FC<LiquidTreemapProps> = ({
       setSelectedNode(null);
       return;
     }
-    setSelectedNode(hit.rect.node);
-    onFocusPath?.(hit.rect.node.path);
+    setSelectedNode(hit.node);
+    onFocusPath?.(hit.node.path);
   };
 
   const handleDoubleClick = (e: React.MouseEvent<HTMLCanvasElement>) => {
     const hit = hitTest(e.clientX, e.clientY);
-    if (hit && hit.rect.node.is_dir && hit.rect.node.children.size > 0) {
-      setBreadcrumbs((prev) => [...prev, hit.rect.node.name]);
+    if (!hit) return;
+    if (hit.parentNode && hit.node.is_dir && hit.node.children.size > 0) {
+      setBreadcrumbs((prev) => [...prev, hit.parentNode!.name, hit.node.name]);
+      setSelectedNode(null);
+    } else if (hit.parentNode) {
+      setBreadcrumbs((prev) => [...prev, hit.parentNode!.name]);
+      setSelectedNode(hit.node);
+    } else if (hit.node.is_dir && hit.node.children.size > 0) {
+      setBreadcrumbs((prev) => [...prev, hit.node.name]);
       setSelectedNode(null);
     }
   };
 
   const handleDrillIntoSelected = () => {
-    if (selectedNode && selectedNode.is_dir && selectedNode.children.size > 0) {
+    if (!selectedNode || !selectedNode.is_dir || selectedNode.children.size === 0) return;
+    // Handle drilling into either direct child or nested depth-2 child
+    if (activeNode.children.has(selectedNode.name)) {
       setBreadcrumbs((prev) => [...prev, selectedNode.name]);
       setSelectedNode(null);
+      return;
+    }
+    for (const child of activeNode.children.values()) {
+      if (child.children.get(selectedNode.name)?.path === selectedNode.path) {
+        setBreadcrumbs((prev) => [...prev, child.name, selectedNode.name]);
+        setSelectedNode(null);
+        return;
+      }
     }
   };
 
   return (
     <div className="space-y-3">
-      {/* Breadcrumb Bar */}
+      {/* Breadcrumb + Color Mode Bar */}
       <div className="flex flex-wrap items-center justify-between gap-2 bg-surface-raised border border-border px-3.5 py-2 rounded-input text-xs">
         <div className="flex items-center gap-1.5 flex-wrap min-w-0">
           <button
@@ -791,11 +1174,36 @@ export const LiquidTreemap: React.FC<LiquidTreemapProps> = ({
           ))}
         </div>
 
-        <div className="flex items-center gap-2.5 shrink-0">
+        <div className="flex items-center gap-2 shrink-0 flex-wrap">
+          {/* Color Palette Mode Switcher */}
+          <div className="flex items-center gap-1 p-0.5 rounded-lg glass-track">
+            <Palette className="w-3 h-3 text-accent ml-1.5 mr-0.5" />
+            {(
+              [
+                ['folder', 'By Folder'],
+                ['category', 'By Type'],
+                ['age', 'By Age'],
+              ] as const
+            ).map(([modeId, modeLabel]) => (
+              <button
+                key={modeId}
+                type="button"
+                onClick={() => setColorMode(modeId)}
+                className={`px-2 py-0.5 rounded-md text-[10.5px] font-semibold transition-all cursor-pointer ${
+                  colorMode === modeId
+                    ? 'glass-btn-primary'
+                    : 'text-text-muted hover:text-text'
+                }`}
+              >
+                {modeLabel}
+              </button>
+            ))}
+          </div>
+
           {isLiveScanning && (
             <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-accent/15 border border-accent/30 text-[10px] font-bold text-accent animate-pulse">
               <Radio className="w-3 h-3" />
-              Live Streaming
+              Live
             </span>
           )}
           <span className="font-mono font-semibold text-text">
@@ -820,7 +1228,7 @@ export const LiquidTreemap: React.FC<LiquidTreemapProps> = ({
       {/* Liquid-Glass Canvas Surface */}
       <div
         ref={containerRef}
-        className="w-full rounded-card border border-border/80 bg-[#070b14] overflow-hidden relative shadow-lg"
+        className="w-full rounded-card border border-border bg-bg overflow-hidden relative shadow-lg"
         style={{ height: size.height }}
       >
         <canvas
@@ -836,38 +1244,43 @@ export const LiquidTreemap: React.FC<LiquidTreemapProps> = ({
         {/* Floating Glass Tooltip */}
         {hovered && (
           <div
-            className="absolute z-20 pointer-events-none bg-[#0b1220]/92 backdrop-blur-md border border-white/15 px-3 py-2 rounded-card shadow-2xl text-xs space-y-1 max-w-[280px]"
+            className="absolute z-20 pointer-events-none bg-[#212529]/95 backdrop-blur-md border border-[#ADB5BD]/40 px-3 py-2.5 rounded-card shadow-2xl text-xs space-y-1 max-w-[300px]"
             style={{
-              left: Math.min(hovered.mx + 14, Math.max(12, size.width - 290)),
-              top: Math.min(hovered.my + 14, Math.max(12, size.height - 115)),
+              left: Math.min(hovered.mx + 14, Math.max(12, size.width - 310)),
+              top: Math.min(hovered.my + 14, Math.max(12, size.height - 130)),
             }}
           >
             <div className="font-bold text-white flex items-center gap-1.5">
-              {hovered.rect.node.is_dir ? (
-                <Folder className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
+              {hovered.node.is_dir ? (
+                <Folder className="w-3.5 h-3.5 text-[#83C5BE] shrink-0" />
               ) : (
-                <FileText className="w-3.5 h-3.5 text-violet-300 shrink-0" />
+                <FileText className="w-3.5 h-3.5 text-[#FFDDD2] shrink-0" />
               )}
-              <span className="truncate">{hovered.rect.node.name}</span>
+              <span className="truncate">{hovered.node.name}</span>
             </div>
-            <div className="font-mono text-[10px] text-slate-300/80 truncate">
-              {hovered.rect.node.path}
-            </div>
-            <div className="flex items-center justify-between gap-3 pt-1 border-t border-white/10 text-[11px]">
-              <span className="font-mono font-bold text-cyan-300">
-                {formatBytes(hovered.rect.node.size_bytes)} on disk
-              </span>
-              <span className="text-slate-300">
-                {hovered.rect.node.age_days > 0 ? `${hovered.rect.node.age_days}d old` : 'Recent'}
-              </span>
-            </div>
-            {hovered.rect.node.folded_file_count > 0 && (
-              <div className="text-[10px] text-slate-400">
-                Includes {hovered.rect.node.folded_file_count.toLocaleString()} small (&lt;1 MB) folded files
+            {hovered.parentNode && (
+              <div className="text-[10px] text-[#83C5BE] font-semibold">
+                Inside {hovered.parentNode.name}
               </div>
             )}
-            <div className="text-[10px] text-slate-400">
-              {hovered.rect.node.is_dir
+            <div className="font-mono text-[10px] text-[#ADB5BD] truncate">
+              {hovered.node.path}
+            </div>
+            <div className="flex items-center justify-between gap-3 pt-1 border-t border-white/10 text-[11px]">
+              <span className="font-mono font-bold text-[#FFBA08]">
+                {formatBytes(hovered.node.size_bytes)} on disk
+              </span>
+              <span className="text-[#DEE2E6]">
+                {hovered.node.age_days > 0 ? `${hovered.node.age_days}d old` : 'Recent'}
+              </span>
+            </div>
+            {hovered.node.folded_file_count > 0 && (
+              <div className="text-[10px] text-[#ADB5BD]">
+                Includes {hovered.node.folded_file_count.toLocaleString()} small (&lt;1 MB) folded files
+              </div>
+            )}
+            <div className="text-[10px] text-[#ADB5BD]">
+              {hovered.node.is_dir
                 ? 'Click to inspect · Double-click to zoom in'
                 : 'Click to inspect · Press Space to quick-preview'}
             </div>
@@ -920,7 +1333,7 @@ export const LiquidTreemap: React.FC<LiquidTreemapProps> = ({
                 onClick={() => onTraceIn3D(selectedNode.path)}
                 className="flex items-center gap-1 px-2.5 py-1.5 rounded-input bg-surface-raised border border-border hover:border-accent text-text font-semibold cursor-pointer"
               >
-                <Layers className="w-3.5 h-3.5 text-cyan-400" />
+                <Layers className="w-3.5 h-3.5 text-accent" />
                 <span>Trace in 3D</span>
               </button>
             )}
@@ -948,9 +1361,9 @@ export const LiquidTreemap: React.FC<LiquidTreemapProps> = ({
               <button
                 type="button"
                 onClick={() => onFreezeFolder(selectedNode.path)}
-                className="flex items-center gap-1 px-2.5 py-1.5 rounded-input bg-surface-raised border border-border hover:border-cyan-400 text-text font-medium cursor-pointer"
+                className="flex items-center gap-1 px-2.5 py-1.5 rounded-input bg-surface-raised border border-border hover:border-accent text-text font-medium cursor-pointer"
               >
-                <Snowflake className="w-3.5 h-3.5 text-cyan-400" />
+                <Snowflake className="w-3.5 h-3.5 text-accent" />
                 <span>Freeze</span>
               </button>
             )}
@@ -992,27 +1405,67 @@ export const LiquidTreemap: React.FC<LiquidTreemapProps> = ({
         </div>
       ) : (
         <div className="flex flex-wrap items-center justify-between gap-3 px-1 text-[11px] text-text-muted">
-          <div className="flex items-center gap-3.5 flex-wrap">
-            {(
-              [
-                ['cache', CATEGORY_GRADIENTS.cache],
-                ['ai_model', CATEGORY_GRADIENTS.ai_model],
-                ['vm_disk', CATEGORY_GRADIENTS.vm_disk],
-                ['archive', CATEGORY_GRADIENTS.archive],
-                ['media', CATEGORY_GRADIENTS.media],
-                ['protected', CATEGORY_GRADIENTS.protected],
-              ] as const
-            ).map(([key, pal]) => (
-              <div key={key} className="flex items-center gap-1.5">
-                <span
-                  className="w-2.5 h-2.5 rounded-sm shadow-sm"
-                  style={{ background: `linear-gradient(135deg, ${pal.top}, ${pal.bottom})` }}
-                />
-                <span>{pal.label}</span>
-              </div>
-            ))}
+          <div className="flex items-center gap-3 flex-wrap">
+            {colorMode === 'folder'
+              ? rects.slice(0, 7).map((r) => {
+                  const pal = resolveTilePalette(r.node, 'folder', r.rankIndex);
+                  return (
+                    <button
+                      key={r.node.path}
+                      type="button"
+                      onClick={() => {
+                        setSelectedNode(r.node);
+                        onFocusPath?.(r.node.path);
+                      }}
+                      className="flex items-center gap-1.5 hover:text-text cursor-pointer"
+                    >
+                      <span
+                        className="w-2.5 h-2.5 rounded-sm shadow-sm shrink-0"
+                        style={{
+                          background: `linear-gradient(135deg, ${pal.top}, ${pal.bottom})`,
+                        }}
+                      />
+                      <span className="truncate max-w-[110px] font-medium">{r.node.name}</span>
+                      <span className="font-mono text-[10px] opacity-75">
+                        {formatBytes(r.node.size_bytes)}
+                      </span>
+                    </button>
+                  );
+                })
+              : colorMode === 'age'
+                ? Object.entries(AGE_GRADIENTS).map(([key, pal]) => (
+                    <div key={key} className="flex items-center gap-1.5">
+                      <span
+                        className="w-2.5 h-2.5 rounded-sm shadow-sm"
+                        style={{
+                          background: `linear-gradient(135deg, ${pal.top}, ${pal.bottom})`,
+                        }}
+                      />
+                      <span>{pal.label}</span>
+                    </div>
+                  ))
+                : (
+                    [
+                      ['cache', CATEGORY_GRADIENTS.cache],
+                      ['ai_model', CATEGORY_GRADIENTS.ai_model],
+                      ['vm_disk', CATEGORY_GRADIENTS.vm_disk],
+                      ['archive', CATEGORY_GRADIENTS.archive],
+                      ['media', CATEGORY_GRADIENTS.media],
+                      ['protected', CATEGORY_GRADIENTS.protected],
+                    ] as const
+                  ).map(([key, pal]) => (
+                    <div key={key} className="flex items-center gap-1.5">
+                      <span
+                        className="w-2.5 h-2.5 rounded-sm shadow-sm"
+                        style={{
+                          background: `linear-gradient(135deg, ${pal.top}, ${pal.bottom})`,
+                        }}
+                      />
+                      <span>{pal.label}</span>
+                    </div>
+                  ))}
           </div>
-          <span>Click a tile to inspect or act · Double-click a folder to zoom in</span>
+          <span>Click any tile or subfolder to inspect · Double-click to zoom in</span>
         </div>
       )}
     </div>

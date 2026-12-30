@@ -1,6 +1,6 @@
 # yaml-language-server: $schema=https://aka.ms/winget-manifest.singleton.1.6.0.schema.json
 PackageIdentifier: AurLabs.Cleora
-PackageVersion: 0.4.0
+PackageVersion: 0.5.0
 PackageLocale: en-US
 Publisher: Aur Labs
 PublisherUrl: https://github.com/B-max12/Cleora
@@ -25,7 +25,7 @@ Tags:
 Installers:
   - Architecture: x64
     InstallerType: nullsoft
-    InstallerUrl: https://github.com/B-max12/Cleora/releases/download/v0.4.0/Cleora_0.4.0_x64-setup.exe
+    InstallerUrl: https://github.com/B-max12/Cleora/releases/download/v0.5.0/Cleora_0.5.0_x64-setup.exe
     InstallerSha256: REPLACE_WITH_SHA256_FROM_RELEASE_SHA256SUMS
     Scope: user
     UpgradeBehavior: install

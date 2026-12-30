@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <strong>Latest Release:</strong> <code>v0.4.0</code> · <strong>Platforms:</strong> Linux (Arch/AUR, Ubuntu, Debian, Fedora, openSUSE) · Windows (Winget, EXE, MSI) · macOS (Homebrew, DMG)
+  <strong>Latest Release:</strong> <code>v0.5.0</code> · <strong>Platforms:</strong> Linux (Arch/AUR, Ubuntu, Debian, Fedora, openSUSE) · Windows (Winget, EXE, MSI) · macOS (Homebrew, DMG)
 </p>
 
 <p align="center">
@@ -39,7 +39,12 @@
 
 ---
 
-## What's Inside Cleora v0.4.0
+## What's Inside Cleora v0.5.0
+
+- **Redesigned Glassmorphic UI, Brand Palette & Hideable Sidebar:** Custom Light (`#006D77` / `#83C5BE` / `#FFDDD2`), Dark (`#ADB5BD` / `#495057` / `#343A40`), and semantic risk (`#344E41` / `#FFBA08` / `#9D0208`) color tokens across frosted glass bars and controls, redesigned visible top-left emblem, and collapsible sidebar (`Ctrl+B`).
+- **Flagship Bento Home Cockpit & Real-Time OS Disk Tracking:** Asymmetric 4-card **Total disk and folders** Bento Grid (smart drive → biggest-folder fallback), interactive **You can easily gain this memory** cascading 4-layer stack, **Instant Access Toolkit**, exact SI GB & Linux `statvfs` parity with GNOME Files / `df -H`, and 2-second real-time live volume sync.
+- **Vivid Multi-Color Liquid Map + Complete Extruded 3D Layer Trail:** 12-hue folder palette with colored nested depth-2 sub-tiles, inline micro-labels, and `By Folder` / `By Type` / `By Age` color modes, paired with a true 3D extruded prism Layer Trail featuring 3D polygon hover & click-to-trace, 360° smooth orbit, `Isometric` / `Cutaway` / `Aerial` presets, `Spread` slider, and layer-by-layer depth breakdown.
+- **Community Hub & Verified Auto-Update System:** Built-in **Community** tab (Share Cleora, 5-star Rate Us, direct Feedback & GitHub Issues, Privacy Commitment, Open-Source Licenses) and a trusted HTTPS auto-updater (`aurlabs.online/cleora/release.json` + GitHub Releases fallback) with 24h daily checks, pure-Rust streaming SHA-256 verification, downgrade protection, dismissible banner, and explicit install confirmation.
 
 - **Hero Liquid-Glass Storage Map + Interactive 3D Layer Trail:** High-DPI HTML5 Canvas glossy treemap with live streaming updates during scans, an interactive **2.5D/3D Stacked Layer Trail** (drag-to-orbit floating glass folder layers + glowing vein piercing straight to large files with `Replay path` & `Pause`), upgraded glossy **Sunburst Ring**, and a **Unified Filter & Inspector Drawer** (`All files` / `Matches only`, `Min Size`, `Unchanged For`, `Categories`, `Largest items`) with direct tile actions (Preview, Trace in 3D, Select for Trash, Shrink Losslessly, Freeze, Lock).
 - **Upgraded Allocated-Block Scanner Core:** Counts true on-disk allocated blocks (`st_blocks * 512` on Unix, `GetCompressedFileSizeW` on Windows), deduplicates hardlinks by `(dev, ino)`, enforces `cross_mount_boundary`, skips cloud `DATALESS`/offline placeholders, folds `< 1 MB` files into parent totals while preserving `>= 100 KB` duplicate candidates, and streams live tree batches (`scan:batch`).
@@ -63,7 +68,7 @@
 
 ---
 
-## Installation (`v0.4.0`)
+## Installation (`v0.5.0`)
 
 Download the latest installers (with verified `SHA256SUMS.txt`) from [GitHub Releases](https://github.com/B-max12/Cleora/releases):
 
@@ -74,21 +79,21 @@ Download the latest installers (with verified `SHA256SUMS.txt`) from [GitHub Rel
   ```
 - **Universal AppImage (Arch, Ubuntu, Debian, Fedora, openSUSE, Mint):**
   ```bash
-  chmod +x Cleora_0.4.0_amd64.AppImage
-  ./Cleora_0.4.0_amd64.AppImage
+  chmod +x Cleora_0.5.0_amd64.AppImage
+  ./Cleora_0.5.0_amd64.AppImage
   ```
 - **Debian / Ubuntu / Linux Mint / Pop!_OS (`.deb`):**
   ```bash
-  sudo apt install ./Cleora_0.4.0_amd64.deb
+  sudo apt install ./Cleora_0.5.0_amd64.deb
   ```
 - **Fedora / RHEL / openSUSE (`.rpm`):**
   ```bash
-  sudo dnf install ./Cleora-0.4.0-1.x86_64.rpm
+  sudo dnf install ./Cleora-0.5.0-1.x86_64.rpm
   ```
 
 ### Windows (x64)
 - **Winget (`packaging/winget/AurLabs.Cleora.yaml`):** `winget install --id AurLabs.Cleora`
-- Or download and run the **NSIS Setup (`Cleora_0.4.0_x64-setup.exe`)** or **MSI Installer (`.msi`)** on Windows 10 / 11.
+- Or download and run the **NSIS Setup (`Cleora_0.5.0_x64-setup.exe`)** or **MSI Installer (`.msi`)** on Windows 10 / 11.
 
 ### macOS
 - **Homebrew Cask (`packaging/homebrew/cleora.rb`):**

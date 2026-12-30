@@ -451,8 +451,8 @@ export const DriveAdvisorPage: React.FC = () => {
                     <td className="py-3 px-4 font-semibold text-text whitespace-nowrap">
                       {cleanDisplayText(f.name)}
                       {f.is_symlink && (
-                        <span className="ml-2 px-1.5 py-0.5 rounded bg-success/10 text-success text-[10px]">
-                          Linked
+                        <span className="ml-2 px-1.5 py-0.5 rounded bg-success/15 border border-success/25 text-success text-[10px] font-semibold">
+                          {f.is_on_system_drive ? 'Linked' : 'Offloaded · Linked'}
                         </span>
                       )}
                     </td>

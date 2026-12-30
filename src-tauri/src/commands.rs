@@ -23,7 +23,8 @@ use cleora_core::worktrees::{WorktreeInspector, WorktreeScanReport};
 use cleora_platform::{
     AllowlistedActionSpec, AutostartManager, InstalledSoftware, SoftwareInventoryProvider,
     StartupEntry, StartupMonitor, SystemHealthProvider, SystemHealthReport, ToolExecutionResult,
-    ToolRunner, UpdateCheckResult, UpdateChecker, VolumeInfo, VolumeProvider,
+    ToolRunner, UpdateCheckResult, UpdateChecker, VerifiedUpdateArtifact, VolumeInfo,
+    VolumeProvider,
 };
 use tauri::Manager;
 use serde::{Deserialize, Serialize};
@@ -60,7 +61,7 @@ pub fn get_system_overview(_state: State<'_, AppState>) -> SystemOverview {
     let home_dir = SpaceHogAdvisor::home_dir().to_string_lossy().to_string();
     SystemOverview {
         app_name: "Cleora".into(),
-        app_version: "0.4.0".into(),
+        app_version: "0.5.0".into(),
         os_name: std::env::consts::OS.to_string(),
         detected_os_label: ToolRunner::detect_os_label(),
         detected_package_managers: ToolRunner::detect_package_managers(),
@@ -1219,11 +1220,77 @@ pub fn set_autostart_enabled(enabled: bool) -> Result<bool, String> {
 
 #[tauri::command]
 pub async fn check_for_updates() -> Result<UpdateCheckResult, String> {
-    tokio::task::spawn_blocking(|| {
-        UpdateChecker::check_github_release("0.4.0", "B-max12", "Cleora")
+    tokio::task::spawn_blocking(|| UpdateChecker::check_for_updates_trusted("0.5.0"))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub async fn download_verified_update(
+    version: String,
+    asset_name: String,
+    asset_url: String,
+    expected_sha256: Option<String>,
+    expected_size_bytes: Option<u64>,
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> Result<VerifiedUpdateArtifact, String> {
+    let updates_dir = state.app_dir.join("updates");
+    let cancel_token = state.active_update_cancel.clone();
+    let app_handle = app.clone();
+
+    tokio::task::spawn_blocking(move || {
+        UpdateChecker::download_and_verify_update(
+            "0.5.0",
+            &version,
+            &asset_name,
+            &asset_url,
+            expected_sha256.as_deref(),
+            expected_size_bytes,
+            &updates_dir,
+            cancel_token,
+            move |progress| {
+                let _ = app_handle.emit("update:progress", progress);
+            },
+        )
     })
     .await
     .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub fn cancel_update_download(state: State<'_, AppState>) -> bool {
+    state.active_update_cancel.store(true, Ordering::Relaxed);
+    true
+}
+
+#[tauri::command]
+pub async fn verify_cached_update_file(
+    file_path: String,
+    expected_sha256: Option<String>,
+) -> Result<bool, String> {
+    tokio::task::spawn_blocking(move || {
+        UpdateChecker::verify_cached_update_file(&file_path, expected_sha256.as_deref())
+    })
+    .await
+    .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn launch_verified_update_installer(
+    file_path: String,
+    expected_sha256: Option<String>,
+) -> Result<String, String> {
+    tokio::task::spawn_blocking(move || {
+        UpdateChecker::launch_verified_installer(&file_path, expected_sha256.as_deref())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub fn open_external_url(url: String) -> Result<(), String> {
+    UpdateChecker::open_verified_external_url(&url)
 }
 
 #[tauri::command]
@@ -1234,22 +1301,27 @@ pub fn get_tray_summary(state: State<'_, AppState>) -> TraySummary {
         .find(|v| !v.is_network && v.capacity_bytes > 0)
         .or_else(|| volumes.first());
 
-    let (mount_point, display_name, capacity_bytes, available_bytes) = primary
+    let (mount_point, display_name, capacity_bytes, used_bytes, available_bytes) = primary
         .map(|v| {
+            let used = if v.used_bytes > 0 {
+                v.used_bytes
+            } else {
+                v.capacity_bytes.saturating_sub(v.available_bytes)
+            };
             (
                 v.mount_point.clone(),
                 v.display_name.clone(),
                 v.capacity_bytes,
+                used,
                 v.available_bytes,
             )
         })
-        .unwrap_or_else(|| ("/".into(), "Primary Drive".into(), 0, 0));
+        .unwrap_or_else(|| ("/".into(), "Primary Drive".into(), 0, 0, 0));
 
-    let used_bytes = capacity_bytes.saturating_sub(available_bytes);
     let reclaimable_bytes = *state.tray_reclaimable_bytes.lock().unwrap();
 
     TraySummary {
-        app_version: "0.4.0".into(),
+        app_version: "0.5.0".into(),
         mount_point,
         display_name,
         capacity_bytes,

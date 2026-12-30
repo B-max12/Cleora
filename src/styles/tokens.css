@@ -1,32 +1,111 @@
+/*
+ * Cleora Brand & Semantic Color Tokens
+ * Status / Risk:
+ *   Healthy / Safe : #344E41
+ *   Moderate Risk  : #FFBA08
+ *   High Risk      : #9D0208
+ * Light Mode:
+ *   Primary        : #006D77
+ *   Secondary      : #83C5BE
+ *   Third          : #FFDDD2
+ * Dark Mode:
+ *   Primary        : #ADB5BD
+ *   Secondary      : #495057
+ *   Third          : #343A40
+ */
+
 :root {
   color-scheme: light;
-  --bg: oklch(0.982 0.003 255);
-  --surface: oklch(1 0 0);
-  --surface-raised: oklch(0.965 0.006 255);
-  --text: oklch(0.22 0.025 260);
-  --text-muted: oklch(0.47 0.02 260);
-  --border: oklch(0.89 0.01 255);
-  --accent: oklch(0.55 0.16 245);
-  --accent-contrast: oklch(1 0 0);
-  --success: oklch(0.49 0.13 153);
-  --warning: oklch(0.57 0.12 75);
-  --danger: oklch(0.55 0.19 27);
-  --focus: oklch(0.60 0.17 250);
+
+  /* Light Mode Surfaces & Brand (#006D77 / #83C5BE / #FFDDD2) */
+  --bg: #edf6f5;
+  --bg-rgb: 237 246 245;
+
+  --surface: #ffffff;
+  --surface-rgb: 255 255 255;
+
+  --surface-raised: #ffddd2;
+  --surface-raised-rgb: 255 221 210;
+
+  --text: #102a2d;
+  --text-rgb: 16 42 45;
+
+  --text-muted: #3e5c5f;
+  --text-muted-rgb: 62 92 95;
+
+  --border: #83c5be;
+  --border-rgb: 131 197 190;
+
+  --accent: #006d77;
+  --accent-rgb: 0 109 119;
+
+  --accent-contrast: #ffffff;
+  --accent-contrast-rgb: 255 255 255;
+
+  --secondary: #83c5be;
+  --secondary-rgb: 131 197 190;
+
+  --third: #ffddd2;
+  --third-rgb: 255 221 210;
+
+  /* Semantic Status Colors */
+  --success: #344e41;
+  --success-rgb: 52 78 65;
+
+  --warning: #ffba08;
+  --warning-rgb: 255 186 8;
+
+  --danger: #9d0208;
+  --danger-rgb: 157 2 8;
+
+  --focus: #006d77;
+  --focus-rgb: 0 109 119;
 }
 
 [data-theme="dark"] {
   color-scheme: dark;
-  --bg: oklch(0.15 0.015 260);
-  --surface: oklch(0.19 0.015 260);
-  --surface-raised: oklch(0.24 0.016 260);
-  --text: oklch(0.94 0.008 255);
-  --text-muted: oklch(0.73 0.013 255);
-  --border: oklch(0.32 0.013 260);
-  --accent: oklch(0.74 0.13 245);
-  --accent-contrast: oklch(0.13 0.015 260);
-  --success: oklch(0.73 0.13 153);
-  --warning: oklch(0.80 0.12 80);
-  --danger: oklch(0.73 0.15 27);
-  --focus: oklch(0.78 0.13 250);
-}
 
+  /* Dark Mode Surfaces & Brand (#ADB5BD / #495057 / #343A40) */
+  --bg: #343a40;
+  --bg-rgb: 52 58 64;
+
+  --surface: #495057;
+  --surface-rgb: 73 80 87;
+
+  --surface-raised: #343a40;
+  --surface-raised-rgb: 52 58 64;
+
+  --text: #f8f9fa;
+  --text-rgb: 248 249 250;
+
+  --text-muted: #cfd5db;
+  --text-muted-rgb: 207 213 219;
+
+  --border: #6c757d;
+  --border-rgb: 108 117 125;
+
+  --accent: #adb5bd;
+  --accent-rgb: 173 181 189;
+
+  --accent-contrast: #212529;
+  --accent-contrast-rgb: 33 37 41;
+
+  --secondary: #495057;
+  --secondary-rgb: 73 80 87;
+
+  --third: #343a40;
+  --third-rgb: 52 58 64;
+
+  /* Exact Semantic Status Colors */
+  --success: #344e41;
+  --success-rgb: 52 78 65;
+
+  --warning: #ffba08;
+  --warning-rgb: 255 186 8;
+
+  --danger: #9d0208;
+  --danger-rgb: 157 2 8;
+
+  --focus: #adb5bd;
+  --focus-rgb: 173 181 189;
+}

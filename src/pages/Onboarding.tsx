@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { useAppStore, type UiMode } from '../stores/appStore';
+import { CleoraLogo } from '../components/common/CleoraLogo';
 import {
-  HardDrive,
   ShieldCheck,
   ArrowRight,
   ArrowLeft,
@@ -19,8 +19,8 @@ export const OnboardingPage: React.FC = () => {
   const [chosenMode, setChosenMode] = useState<UiMode>(uiMode);
 
   return (
-    <div className="min-h-screen bg-bg flex flex-col items-center justify-center p-6 select-none">
-      <div className="max-w-xl w-full bg-surface border border-border rounded-dialog p-8 space-y-6 shadow-sm">
+    <div className="min-h-screen app-glass-canvas flex flex-col items-center justify-center p-6 select-none">
+      <div className="max-w-xl w-full glass-bar border rounded-dialog p-8 space-y-6">
         {/* Top bar: progress + skip */}
         <div className="flex items-center justify-between text-xs text-text-muted">
           <div className="flex items-center gap-2">
@@ -49,8 +49,8 @@ export const OnboardingPage: React.FC = () => {
           <>
             {/* Step 1: Welcome + Mode Selection */}
             <div className="text-center space-y-2.5">
-              <div className="w-12 h-12 rounded-2xl bg-accent/15 border border-accent/30 text-accent flex items-center justify-center mx-auto">
-                <HardDrive className="w-6 h-6" />
+              <div className="flex justify-center">
+                <CleoraLogo size={54} />
               </div>
               <h1 className="text-2xl font-bold tracking-tight text-text">
                 Welcome to Cleora

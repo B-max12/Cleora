@@ -1,6 +1,12 @@
 import React, { useEffect, useState } from 'react';
 import { useAppStore } from '../stores/appStore';
 import {
+  CURRENT_APP_VERSION,
+  formatSourceChannel,
+  formatUpdateTimestamp,
+  useUpdateStore,
+} from '../stores/updateStore';
+import {
   apiGetScheduleSettings,
   apiSetScheduleSettings,
   apiRunScheduledCleanupNow,
@@ -10,10 +16,11 @@ import {
   apiPickDirectory,
   apiGetAutostartEnabled,
   apiSetAutostartEnabled,
-  apiCheckForUpdates,
+  apiOpenExternalUrl,
 } from '../lib/ipc/commands';
 import { formatBytes } from '../lib/format/bytes';
-import type { CustomLockRecord, ScheduleSettings, UpdateCheckResult } from '../lib/ipc/types';
+import type { CustomLockRecord, ScheduleSettings } from '../lib/ipc/types';
+import { CleoraLogo } from '../components/common/CleoraLogo';
 import {
   ShieldCheck,
   Moon,
@@ -33,10 +40,30 @@ import {
   Download,
   ExternalLink,
   CheckCircle2,
+  RefreshCw,
+  X,
+  HeartHandshake,
 } from 'lucide-react';
 
 export const SettingsPage: React.FC = () => {
-  const { theme, setTheme, uiMode, setUiMode, reopenOnboarding } = useAppStore();
+  const { theme, setTheme, uiMode, setUiMode, reopenOnboarding, setActiveView } = useAppStore();
+  const {
+    autoCheckEnabled,
+    setAutoCheckEnabled,
+    lastAttemptAtUtc,
+    lastSuccessfulCheckAtUtc,
+    availableRelease,
+    verifiedArtifact,
+    phase: updatePhase,
+    downloadProgress,
+    statusMessage: updateStatusMessage,
+    errorMessage: updateError,
+    isSupportedBuild,
+    checkManually,
+    downloadAvailableRelease,
+    cancelDownload,
+    openInstallConfirm,
+  } = useUpdateStore();
   const [schedule, setSchedule] = useState<ScheduleSettings>({
     enabled: false,
     frequency_days: 7,
@@ -47,9 +74,6 @@ export const SettingsPage: React.FC = () => {
   const [newLockPath, setNewLockPath] = useState('');
   const [autostartEnabled, setAutostartEnabled] = useState(false);
   const [togglingAutostart, setTogglingAutostart] = useState(false);
-  const [checkingUpdate, setCheckingUpdate] = useState(false);
-  const [updateResult, setUpdateResult] = useState<UpdateCheckResult | null>(null);
-  const [updateError, setUpdateError] = useState<string | null>(null);
 
   useEffect(() => {
     apiGetScheduleSettings().then(setSchedule).catch(() => {});
@@ -67,18 +91,10 @@ export const SettingsPage: React.FC = () => {
     }
   };
 
-  const handleCheckUpdates = async () => {
-    setCheckingUpdate(true);
-    setUpdateError(null);
-    try {
-      const res = await apiCheckForUpdates();
-      setUpdateResult(res);
-    } catch (err: any) {
-      setUpdateError(err?.toString() || 'Could not reach GitHub Releases');
-    } finally {
-      setCheckingUpdate(false);
-    }
-  };
+  const updateProgressPct =
+    downloadProgress?.percent !== undefined
+      ? Math.max(0, Math.min(100, Math.round(downloadProgress.percent)))
+      : null;
 
   const handleAddLock = async () => {
     const trimmed = newLockPath.trim();
@@ -307,33 +323,88 @@ export const SettingsPage: React.FC = () => {
           </div>
         </div>
 
-        {/* User-Initiated Check for Updates */}
-        <div className="p-6 rounded-card bg-surface border border-border space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-3">
+        {/* About · Verified Desktop Updates (Synced with Banner & Community) */}
+        <div className="p-6 rounded-card bg-surface border border-border space-y-4">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="flex items-start gap-3">
               <div className="w-9 h-9 rounded-input bg-accent/15 text-accent flex items-center justify-center shrink-0">
                 <Download className="w-5 h-5" />
               </div>
               <div>
-                <h3 className="text-sm font-bold text-text">Software Updates (Manual Check Only)</h3>
-                <p className="text-[11px] text-text-muted">
-                  Cleora never phones home in the background. Click below only when you want to check GitHub Releases for a newer version.
+                <h3 className="text-sm font-bold text-text">About &middot; Software Updates</h3>
+                <p className="text-[11px] text-text-muted mt-0.5">
+                  Checks public metadata on <strong>aurlabs.online</strong> and{' '}
+                  <strong>GitHub Releases</strong> with SHA-256 verification. Downloads and
+                  installs never run automatically.
                 </p>
+              </div>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => setActiveView('community')}
+                className="flex items-center gap-1.5 px-3 py-2 rounded-input glass-btn text-xs font-medium text-text cursor-pointer"
+              >
+                <HeartHandshake className="w-3.5 h-3.5 text-accent" />
+                <span>Community</span>
+              </button>
+              <button
+                type="button"
+                disabled={updatePhase === 'checking' || updatePhase === 'downloading'}
+                onClick={checkManually}
+                className="flex items-center gap-1.5 px-3.5 py-2 rounded-input glass-btn-primary text-xs font-semibold cursor-pointer disabled:opacity-50"
+              >
+                {updatePhase === 'checking' ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <RefreshCw className="w-3.5 h-3.5" />
+                )}
+                <span>{updatePhase === 'checking' ? 'Checking...' : 'Check for Updates'}</span>
+              </button>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-border">
+            <div>
+              <div className="text-xs font-semibold text-text">
+                Automatic Daily Update Checks (Every 24 Hours)
+              </div>
+              <div className="text-[11px] text-text-muted">
+                Turning this off stops background checks immediately. Manual checks always remain
+                available.
               </div>
             </div>
             <button
               type="button"
-              disabled={checkingUpdate}
-              onClick={handleCheckUpdates}
-              className="flex items-center gap-1.5 px-3.5 py-2 rounded-input bg-accent text-accent-contrast text-xs font-semibold cursor-pointer disabled:opacity-50"
+              disabled={!isSupportedBuild}
+              onClick={() => setAutoCheckEnabled(!autoCheckEnabled)}
+              className={`px-3.5 py-1.5 rounded-md text-xs font-semibold border transition-colors cursor-pointer disabled:opacity-50 ${
+                autoCheckEnabled
+                  ? 'bg-success/15 text-success border-success/30'
+                  : 'bg-surface-raised text-text-muted border-border'
+              }`}
             >
-              {checkingUpdate ? (
-                <Loader2 className="w-3.5 h-3.5 animate-spin" />
-              ) : (
-                <Download className="w-3.5 h-3.5" />
-              )}
-              <span>{checkingUpdate ? 'Checking...' : 'Check for Updates'}</span>
+              {autoCheckEnabled ? 'Enabled' : 'Disabled'}
             </button>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-[11px]">
+            <div className="p-2.5 rounded-input glass-track">
+              <span className="text-text-muted block">Installed</span>
+              <span className="font-bold text-text">Cleora v{CURRENT_APP_VERSION}</span>
+            </div>
+            <div className="p-2.5 rounded-input glass-track">
+              <span className="text-text-muted block">Last Verified Check</span>
+              <span className="font-semibold text-text">
+                {formatUpdateTimestamp(lastSuccessfulCheckAtUtc)}
+              </span>
+            </div>
+            <div className="p-2.5 rounded-input glass-track">
+              <span className="text-text-muted block">Last Check Attempt</span>
+              <span className="font-semibold text-text">
+                {formatUpdateTimestamp(lastAttemptAtUtc)}
+              </span>
+            </div>
           </div>
 
           {updateError && (
@@ -342,38 +413,109 @@ export const SettingsPage: React.FC = () => {
             </div>
           )}
 
-          {updateResult && (
-            <div className="p-3.5 rounded-input bg-surface-raised border border-border space-y-2 text-xs">
+          {updateStatusMessage &&
+            !updateError &&
+            updatePhase !== 'available' &&
+            updatePhase !== 'ready_to_install' && (
+              <div className="p-3 rounded-input bg-success/10 border border-success/25 text-xs text-success flex items-center gap-2">
+                <CheckCircle2 className="w-4 h-4 shrink-0" />
+                <span>{updateStatusMessage}</span>
+              </div>
+            )}
+
+          {updatePhase === 'downloading' && downloadProgress && (
+            <div className="p-3.5 rounded-input glass-track space-y-2 text-xs">
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-semibold text-text">
+                  Downloading {downloadProgress.asset_name} (
+                  {formatBytes(downloadProgress.downloaded_bytes)}
+                  {downloadProgress.total_bytes
+                    ? ` / ${formatBytes(downloadProgress.total_bytes)}`
+                    : ''}
+                  )
+                </span>
+                <button
+                  type="button"
+                  onClick={cancelDownload}
+                  className="flex items-center gap-1 px-2.5 py-1 rounded-input glass-btn text-danger text-xs font-semibold cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5" />
+                  <span>Cancel</span>
+                </button>
+              </div>
+              <div className="w-full h-1.5 rounded-full bg-surface-raised overflow-hidden">
+                <div
+                  className={`h-full bg-accent transition-all duration-150 ${
+                    updateProgressPct === null ? 'w-1/2 animate-pulse' : ''
+                  }`}
+                  style={
+                    updateProgressPct !== null ? { width: `${updateProgressPct}%` } : undefined
+                  }
+                />
+              </div>
+            </div>
+          )}
+
+          {updatePhase === 'ready_to_install' && verifiedArtifact && (
+            <div className="p-3.5 rounded-input bg-success/10 border border-success/30 flex flex-wrap items-center justify-between gap-3 text-xs">
+              <div>
+                <div className="font-bold text-text flex items-center gap-1.5">
+                  <CheckCircle2 className="w-4 h-4 text-success" />
+                  <span>Verified Cleora v{verifiedArtifact.version} Ready to Install</span>
+                </div>
+                <div className="text-[11px] text-text-muted font-mono mt-0.5">
+                  {verifiedArtifact.asset_name} ({formatBytes(verifiedArtifact.size_bytes)})
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={openInstallConfirm}
+                className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-input glass-btn-primary text-xs font-semibold cursor-pointer"
+              >
+                <ShieldCheck className="w-3.5 h-3.5" />
+                <span>Install v{verifiedArtifact.version}</span>
+              </button>
+            </div>
+          )}
+
+          {updatePhase === 'available' && availableRelease?.update_available && (
+            <div className="p-3.5 rounded-input glass-track space-y-2.5 text-xs">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2 font-semibold text-text">
-                  <CheckCircle2
-                    className={`w-4 h-4 ${
-                      updateResult.update_available ? 'text-warning' : 'text-success'
-                    }`}
-                  />
+                <div className="flex flex-wrap items-center gap-2 font-semibold text-text">
+                  <CheckCircle2 className="w-4 h-4 text-warning" />
                   <span>
-                    {updateResult.update_available
-                      ? `Update available: v${updateResult.latest_version} (installed: v${updateResult.current_version})`
-                      : `Up to date — running Cleora v${updateResult.current_version}`}
+                    Update available: v{availableRelease.latest_version} (installed: v
+                    {availableRelease.current_version})
+                  </span>
+                  <span className="text-[10px] px-1.5 py-0.5 rounded glass-btn text-text-muted">
+                    {formatSourceChannel(availableRelease.source_channel)}
                   </span>
                 </div>
-                <a
-                  href={updateResult.recommended_asset_url || updateResult.release_url}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="inline-flex items-center gap-1 text-accent font-semibold hover:underline"
-                >
-                  <span>
-                    {updateResult.recommended_asset_name
-                      ? `Download ${updateResult.recommended_asset_name}`
-                      : 'Open GitHub Release'}
-                  </span>
-                  <ExternalLink className="w-3 h-3" />
-                </a>
+                <div className="flex items-center gap-2">
+                  {availableRelease.recommended_asset_url &&
+                    availableRelease.recommended_asset_name && (
+                      <button
+                        type="button"
+                        onClick={downloadAvailableRelease}
+                        className="flex items-center gap-1.5 px-3 py-1.5 rounded-input glass-btn-primary text-xs font-semibold cursor-pointer"
+                      >
+                        <Download className="w-3.5 h-3.5" />
+                        <span>Download</span>
+                      </button>
+                    )}
+                  <button
+                    type="button"
+                    onClick={() => apiOpenExternalUrl(availableRelease.release_url).catch(() => {})}
+                    className="inline-flex items-center gap-1 text-accent font-semibold hover:underline cursor-pointer"
+                  >
+                    <span>Release Notes</span>
+                    <ExternalLink className="w-3 h-3" />
+                  </button>
+                </div>
               </div>
-              {updateResult.release_notes && (
+              {availableRelease.release_notes && (
                 <p className="text-[11px] text-text-muted whitespace-pre-line line-clamp-4">
-                  {updateResult.release_notes}
+                  {availableRelease.release_notes}
                 </p>
               )}
             </div>
@@ -514,9 +656,9 @@ export const SettingsPage: React.FC = () => {
           <h3 className="text-sm font-bold text-text">Privacy and Local Processing</h3>
           <div className="flex items-center justify-between">
             <div>
-              <div className="text-xs font-semibold text-text">Offline Isolation Mode</div>
+              <div className="text-xs font-semibold text-text">Offline-First Storage &amp; Zero Telemetry</div>
               <div className="text-[11px] text-text-muted">
-                Zero telemetry, zero external network requests, local SQLite storage only
+                Zero analytics or file uploads, local SQLite storage only; optional public release metadata checks can be toggled above
               </div>
             </div>
             <span className="text-xs font-semibold text-success flex items-center gap-1">
@@ -530,18 +672,14 @@ export const SettingsPage: React.FC = () => {
         <div className="p-6 rounded-card bg-surface border border-border space-y-2 text-xs text-text-muted">
           <h3 className="text-sm font-bold text-text mb-2">About Cleora</h3>
           <div className="flex items-center gap-3 pb-2">
-            <img
-              src="/logo.png"
-              alt="Cleora Logo"
-              className="w-10 h-10 rounded-card object-contain shrink-0"
-            />
+            <CleoraLogo size={46} />
             <div>
-              <div className="font-bold text-text text-sm">Cleora v0.4.0</div>
+              <div className="font-bold text-text text-sm">Cleora v0.5.0</div>
               <div className="text-[11px] text-text-muted">Storage Advisor, Lossless Compressor &amp; Safe Cleanup Engine</div>
             </div>
           </div>
           <p>
-            <strong>Version:</strong> v0.4.0
+            <strong>Version:</strong> v0.5.0
           </p>
           <p>
             <strong>Developer:</strong> Aur Labs

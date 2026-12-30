@@ -7,6 +7,8 @@ pub struct VolumeInfo {
     pub mount_point: String,
     pub fs_type: String,
     pub capacity_bytes: u64,
+    #[serde(default)]
+    pub used_bytes: u64,
     pub available_bytes: u64,
     pub is_removable: bool,
     pub is_network: bool,
@@ -72,7 +74,7 @@ impl VolumeProvider {
                     continue;
                 }
 
-                let (capacity, available) = Self::get_fs_space(&mount).unwrap_or((0, 0));
+                let (capacity, used, available) = Self::get_fs_space(&mount).unwrap_or((0, 0, 0));
                 if capacity == 0 {
                     continue;
                 }
@@ -99,6 +101,7 @@ impl VolumeProvider {
                     mount_point: mount,
                     fs_type: fs_type.to_string(),
                     capacity_bytes: capacity,
+                    used_bytes: used,
                     available_bytes: available,
                     is_removable,
                     is_network,
@@ -228,16 +231,25 @@ impl VolumeProvider {
     }
 
     #[cfg(target_os = "linux")]
-    fn get_fs_space(mount: &str) -> Option<(u64, u64)> {
+    fn get_fs_space(mount: &str) -> Option<(u64, u64, u64)> {
         use std::ffi::CString;
         let c_mount = CString::new(mount).ok()?;
         unsafe {
             let mut stat: libc::statvfs = std::mem::zeroed();
             if libc::statvfs(c_mount.as_ptr(), &mut stat) == 0 {
-                let block_size = stat.f_frsize as u64;
-                let capacity = (stat.f_blocks as u64) * block_size;
-                let available = (stat.f_bavail as u64) * block_size;
-                Some((capacity, available))
+                let block_size = if stat.f_frsize > 0 {
+                    stat.f_frsize as u64
+                } else {
+                    stat.f_bsize as u64
+                };
+                let capacity = (stat.f_blocks as u64).saturating_mul(block_size);
+                // Matches `df` / GNOME Files: actual used excludes root-reserved blocks (`f_bfree`),
+                // while user-available free space is `f_bavail`.
+                let used = (stat.f_blocks as u64)
+                    .saturating_sub(stat.f_bfree as u64)
+                    .saturating_mul(block_size);
+                let available = (stat.f_bavail as u64).saturating_mul(block_size);
+                Some((capacity, used, available))
             } else {
                 None
             }
@@ -350,6 +362,7 @@ $vols | ConvertTo-Json -Compress
                             mount_point: mount,
                             fs_type: fs,
                             capacity_bytes: cap,
+                            used_bytes: cap.saturating_sub(avail),
                             available_bytes: avail,
                             is_removable,
                             is_network,
@@ -408,6 +421,7 @@ $vols | ConvertTo-Json -Compress
                         mount_point: mount,
                         fs_type: "APFS".to_string(),
                         capacity_bytes: total_kb * 1024,
+                        used_bytes: total_kb.saturating_sub(avail_kb) * 1024,
                         available_bytes: avail_kb * 1024,
                         is_removable,
                         is_network: false,

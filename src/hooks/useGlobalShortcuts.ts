@@ -3,11 +3,18 @@ import { useAppStore } from '../stores/appStore';
 import type { AppView } from '../stores/appStore';
 
 export const useGlobalShortcuts = () => {
-  const { setActiveView } = useAppStore();
+  const { setActiveView, toggleSidebar } = useAppStore();
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       const isMeta = e.ctrlKey || e.metaKey;
+
+      // Ctrl / Cmd + B -> Hide / Show Sidebar
+      if (isMeta && e.key.toLowerCase() === 'b') {
+        e.preventDefault();
+        toggleSidebar();
+        return;
+      }
 
       // Ctrl / Cmd + K -> Analyze / Scope
       if (isMeta && e.key.toLowerCase() === 'k') {
@@ -39,5 +46,5 @@ export const useGlobalShortcuts = () => {
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [setActiveView]);
+  }, [setActiveView, toggleSidebar]);
 };

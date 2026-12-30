@@ -69,7 +69,7 @@ pub fn run() {
             let drive_status_label = vols
                 .first()
                 .map(|v| {
-                    let free_gb = (v.available_bytes as f64) / 1_073_741_824.0;
+                    let free_gb = (v.available_bytes as f64) / 1_000_000_000.0;
                     format!("Main Drive: {:.1} GB free ({})", free_gb, v.mount_point)
                 })
                 .unwrap_or_else(|| "Cleora Storage Advisor".into());
@@ -98,7 +98,7 @@ pub fn run() {
 
             let mut tray_builder = TrayIconBuilder::with_id("cleora-tray")
                 .menu(&menu)
-                .tooltip("Cleora v0.4.0 — Offline Storage Advisor")
+                .tooltip("Cleora v0.5.0 — Offline Storage Advisor")
                 .on_menu_event(|app, event| match event.id.as_ref() {
                     "popover" => {
                         if let Some(pop) = app.get_webview_window("tray-popover") {
@@ -176,66 +176,82 @@ pub fn run() {
 
             let tray = tray_builder.build(app)?;
 
-            // Lightweight local tray free-space refresh (60s), 10 GB drop alert, and scheduled reminder
+            // Real-time 2s live volume watcher (pure in-memory statvfs, zero disk I/O),
+            // tray free-space refresh, 10 GB drop alert, and scheduled reminder.
             let app_handle = app.handle().clone();
             let status_item_bg = status_item.clone();
             let tray_bg = tray.clone();
             tauri::async_runtime::spawn(async move {
-                const DROP_ALERT_THRESHOLD_BYTES: u64 = 10 * 1_073_741_824; // 10 GiB
+                const DROP_ALERT_THRESHOLD_BYTES: u64 = 10 * 1_000_000_000; // 10 GB SI
                 let mut tick: u64 = 0;
+                let mut last_snapshot: Vec<(String, u64, u64, u64)> = Vec::new();
 
                 loop {
-                    tokio::time::sleep(std::time::Duration::from_secs(60)).await;
+                    tokio::time::sleep(std::time::Duration::from_secs(2)).await;
                     tick = tick.wrapping_add(1);
 
-                    let st = app_handle.state::<AppState>();
                     let vols = cleora_platform::VolumeProvider::list_volumes();
-                    if let Some(primary) = vols
+                    let sig: Vec<(String, u64, u64, u64)> = vols
                         .iter()
-                        .find(|v| !v.is_network && v.capacity_bytes > 0)
-                        .or_else(|| vols.first())
-                    {
-                        let free_gb = (primary.available_bytes as f64) / 1_073_741_824.0;
-                        let reclaimable = *st.tray_reclaimable_bytes.lock().unwrap();
-                        let label = if reclaimable >= 100 * 1_048_576 {
-                            let rec_gb = (reclaimable as f64) / 1_073_741_824.0;
-                            format!(
-                                "Drive {}: {:.1} GB free | ~{:.1} GB reclaimable",
-                                primary.mount_point, free_gb, rec_gb
-                            )
-                        } else {
-                            format!("Main Drive: {:.1} GB free ({})", free_gb, primary.mount_point)
-                        };
-                        let _ = status_item_bg.set_text(&label);
-                        let _ = tray_bg.set_tooltip(Some(format!("Cleora v0.4.0 — {label}")));
+                        .map(|v| (v.mount_point.clone(), v.capacity_bytes, v.used_bytes, v.available_bytes))
+                        .collect();
 
-                        let mut last_free_guard = st.last_tray_free_bytes.lock().unwrap();
-                        if let Some(prev_free) = *last_free_guard {
-                            if prev_free.saturating_sub(primary.available_bytes)
-                                >= DROP_ALERT_THRESHOLD_BYTES
-                            {
-                                let dropped_gb = (prev_free.saturating_sub(primary.available_bytes)
-                                    as f64)
-                                    / 1_073_741_824.0;
-                                let _ = cleora_platform::ToolRunner::send_desktop_notification(
-                                    "Cleora: Sudden Disk Space Drop",
-                                    &format!(
-                                        "Free space on {} dropped by {:.1} GB ({:.1} GB remaining). Open Storage Map to see what grew.",
-                                        primary.mount_point, dropped_gb, free_gb
-                                    ),
-                                );
-                                *last_free_guard = Some(primary.available_bytes);
-                            } else if primary.available_bytes > prev_free {
-                                // Raise baseline when space is freed so future 10 GB drops are caught accurately
+                    let changed = sig != last_snapshot;
+                    if changed {
+                        last_snapshot = sig;
+                        let _ = app_handle.emit("volumes:updated", &vols);
+                    }
+
+                    // Refresh tray label & check 10 GB drop alert immediately on change or every 60s
+                    if changed || tick.is_multiple_of(30) {
+                        let st = app_handle.state::<AppState>();
+                        if let Some(primary) = vols
+                            .iter()
+                            .find(|v| !v.is_network && v.capacity_bytes > 0)
+                            .or_else(|| vols.first())
+                        {
+                            let free_gb = (primary.available_bytes as f64) / 1_000_000_000.0;
+                            let reclaimable = *st.tray_reclaimable_bytes.lock().unwrap();
+                            let label = if reclaimable >= 100 * 1_000_000 {
+                                let rec_gb = (reclaimable as f64) / 1_000_000_000.0;
+                                format!(
+                                    "Drive {}: {:.1} GB free | ~{:.1} GB reclaimable",
+                                    primary.mount_point, free_gb, rec_gb
+                                )
+                            } else {
+                                format!("Main Drive: {:.1} GB free ({})", free_gb, primary.mount_point)
+                            };
+                            let _ = status_item_bg.set_text(&label);
+                            let _ = tray_bg.set_tooltip(Some(format!("Cleora v0.5.0 — {label}")));
+
+                            let mut last_free_guard = st.last_tray_free_bytes.lock().unwrap();
+                            if let Some(prev_free) = *last_free_guard {
+                                if prev_free.saturating_sub(primary.available_bytes)
+                                    >= DROP_ALERT_THRESHOLD_BYTES
+                                {
+                                    let dropped_gb = (prev_free.saturating_sub(primary.available_bytes)
+                                        as f64)
+                                        / 1_000_000_000.0;
+                                    let _ = cleora_platform::ToolRunner::send_desktop_notification(
+                                        "Cleora: Sudden Disk Space Drop",
+                                        &format!(
+                                            "Free space on {} dropped by {:.1} GB ({:.1} GB remaining). Open Storage Map to see what grew.",
+                                            primary.mount_point, dropped_gb, free_gb
+                                        ),
+                                    );
+                                    *last_free_guard = Some(primary.available_bytes);
+                                } else if primary.available_bytes > prev_free {
+                                    *last_free_guard = Some(primary.available_bytes);
+                                }
+                            } else {
                                 *last_free_guard = Some(primary.available_bytes);
                             }
-                        } else {
-                            *last_free_guard = Some(primary.available_bytes);
                         }
                     }
 
-                    // Every 6 hours (360 minutes), check scheduled cleanup reminder
-                    if tick.is_multiple_of(360) {
+                    // Every 6 hours (10,800 ticks at 2s), check scheduled cleanup reminder
+                    if tick.is_multiple_of(10_800) {
+                        let st = app_handle.state::<AppState>();
                         let sched = st.schedule_settings.lock().unwrap().clone();
                         if sched.enabled {
                             let should_notify = sched
@@ -317,6 +333,11 @@ pub fn run() {
             get_autostart_enabled,
             set_autostart_enabled,
             check_for_updates,
+            download_verified_update,
+            cancel_update_download,
+            verify_cached_update_file,
+            launch_verified_update_installer,
+            open_external_url,
             get_tray_summary,
             open_main_window
         ])
